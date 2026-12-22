@@ -258,6 +258,31 @@ Webhook 里的 key 就是发消息的凭证，因此做了三层保护：
 - **导出 Word**：`GET /api/report/export.docx`，蓝绿配色、页脚页码，9 个章节一张不缺。
   Word 由 `python-docx` 生成（本项目唯一一个非纯 Python 依赖，离线镜像里已带 wheel）。
 
+### 自动出报告（新保单自动跑）
+
+脚本 `scripts/report_auto.py`：**报告内容有变化就重新生成 Word，没变化就跳过**。
+
+```bash
+.venv/Scripts/python.exe scripts/report_auto.py              # 检查一次
+.venv/Scripts/python.exe scripts/report_auto.py --watch 300  # 常驻，每 5 分钟查一次
+.venv/Scripts/python.exe scripts/report_auto.py --force      # 强制重出
+.venv/Scripts/python.exe scripts/report_auto.py --pdf        # 同时导 PDF（需服务在跑、未开密码）
+```
+
+Windows 双击 `scripts\report_auto.bat` 也行（等价于检查一次）。
+
+- **判定依据**：对报告结果（去掉报告编号 / 生成时间）取 sha256。新增 / 删除 / 修改保单、
+  跨过到期日、退保、补录责任、改测算参数、家庭成员变动——只要报告内容变了就会重出，
+  不只是「保单数变了」；
+- **默认输出**：`D://wordbuddy 国内\保险整理工具\托管报告\<家庭名>-保障检视报告-<YYYYMMDD>.docx`
+  （当天重复生成覆盖同名文件；可用 `--out` 改目录）；
+- **状态文件**：`data/insurance.db.report_auto_state.json` 记录上次指纹（按库名走，同目录放多个库互不干扰）；删掉它 = 下次必重出；
+- **不依赖服务**：直接读 SQLite 出 Word；只有 `--pdf` 才需要服务在跑（浏览器打印页面）。
+  服务开了访问密码时 `--pdf` 会提示跳过，不影响 Word。
+
+设成「每天自动跑」：Windows 任务计划程序新建基本任务 → 每 1 天 → 启动程序填
+`scripts\report_auto.bat`。因为没变化会自动跳过，跑得再勤也不会生成重复文件。
+
 ---
 
 ## 六、Docker 部署
@@ -379,7 +404,7 @@ docker compose down             # 停止并移除容器（数据仍保留在 ./d
 │   └── attachments/    # 电子保单 PDF
 ├── docs/               # PRD、架构文档与部署指南
 │   └── DEVELOPMENT-HISTORY.md   # 开发全过程记录（v1.0→v1.10，为什么这么改都在这）
-├── scripts/            # 一键构建镜像并导出 tar（build-image.sh / .bat）
+├── scripts/            # 一键构建镜像并导出 tar；report_auto.py 自动出托管报告
 ├── tools/offline-image-build/  # 无 Docker 组装镜像的脚本（step1~step5）
 ├── dist/               # 镜像 tar 产物
 │   └── family-insurance-manager-1.10.0-amd64.tar  # 已预构建好，可直接导入
