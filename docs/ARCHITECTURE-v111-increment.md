@@ -1,6 +1,6 @@
 # 家庭保险整理工具 — v1.11 增量架构设计：保单收件箱（OCR）+ 容器内自动出报告
 
-> **版本号**：`app/__init__.py` → **1.11.1**（v1.11.0 → 1.11.1：解析器按真实保单修正 + 镜像换 headless opencv）
+> **版本号**：`app/__init__.py` → **1.11.2**（v1.11.0 → 1.11.2：解析器按真实保单修正 + 镜像换 headless opencv）
 > `docker-compose.yml` / `docker-compose.build.yml`、`Dockerfile` LABEL、
 > `tools/offline-image-build/step3~5` 同步。
 >
@@ -124,7 +124,7 @@
 - 数据卷里会多一个 `reports/` 子目录（自动生成的 Word）
 - **镜像体积**：新增 `rapidocr-onnxruntime` + `onnxruntime` + `opencv-python-headless` + `numpy` 等，
   依赖层解压后 397 MB（headless opencv 约 166 MB；v1.11.0 用的 `opencv-python` 带 Qt 是 277 MB），
-  镜像 tar **506.7 MB**（531,312,640 字节，sha256 `32f98213…`）。这是 OCR 的代价，换来完全离线可用。
+  镜像 tar **506.7 MB**（531,312,640 字节，sha256 `97e9e66c…`）。这是 OCR 的代价，换来完全离线可用。
 - **依赖安装**：`rapidocr-onnxruntime` 单列 `requirements-ocr.txt`，用 `--no-deps` 安装
   （它声明的 `opencv-python` 会把带 GUI 的大包拖进来）。
 

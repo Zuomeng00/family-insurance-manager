@@ -70,8 +70,10 @@ _COMPANY_RE = re.compile(
     rf"[{_CJK}]{{2,18}}?(?:人寿|财产|健康|养老|再保险|保险)(?:股份|集团)?有限(?:责任)?公司"
 )
 #: 公司名匹配里常见的引导语：取**最后一次**出现之后的片段（避免把整句当公司名）
-_COMPANY_LEAD_CHARS = "对向由于感谢"
-_COMPANY_LEAD_WORDS = ("衷心地", "本", "该", "此", "贵", "上述", "经", "系", "是", "的")
+_COMPANY_LEAD_CHARS = "对向由于感谢指"
+_COMPANY_LEAD_WORDS = (
+    "衷心地", "均指", "统称", "简称", "系指", "以下", "本", "该", "此", "贵", "上述", "经", "系", "是", "的",
+)
 
 _PRODUCT_LABEL_RE = re.compile(
     r"(?:险种名称|保险名称|产品名称|主险名称|计划名称|险种)[:：]\s*([^\n]{2,60})"
@@ -89,14 +91,15 @@ _PRODUCT_BAD_WORDS = (
     "投保单", "保全", "理赔", "退保", "签章", "签名", "签收", "保险人", "被保险人", "投保人",
     "受益人", "本栏", "空白", "机构", "分公司", "营销", "服务部", "业务",
     "app", "APP", "扫描", "二维码", "下载", "退还", "交纳", "支付", "咨询", "热线", "客服",
-    "登录", "网站", "地址", "邮箱", "电话", "保险费", "保费", "保额", "保险金额", "保险期间",
-    "保险期限", "生效", "合计", "首期", "每期", "金额", "费率",
+    "登录", "网站", "地址", "邮箱", "电话", "保险费", "保费", "保险金额", "保险期间",
+    "保险期限", "生效", "合计", "首期", "每期", "费率", "非投资", "该项", "终止", "即告",
+    "本条", "本款", "约定", "犹豫期", "退保", "给付", "投资连结", "应为", "是指",
 )
 #: 标题行里出现句读标点，说明是句子不是产品名
 _PRODUCT_SENTENCE_PUNCT = ("。", "；", "，", ",", "、", "！", "？", "!", "?")
 _PRODUCT_STOP_RE = re.compile(
     r"(?:保险期间|保障期限|交费期间|缴费期间|保险金额|保险费|合同生效|生效日期|"
-    r"被保险人|投保人|保单号|保险单号)"
+    r"被保险人|投保人|保单号|保险单号|币值|币种|保单年度|缴费|交费)"
 )
 _POLICY_NO_RE = re.compile(
     r"(?:保险单号|保单号|保险合同编号|合同编号|保单号码|保险单编号)[:：]?\s*([A-Za-z0-9*_\-]{6,40})"
@@ -107,15 +110,21 @@ _EFFECTIVE_RE = re.compile(
 #: 「2026年05月10日00时00分00秒 起」这类起保写法（常见于保险期限表）
 _START_TIME_RE = re.compile(_DATE + r"[^\n]{0,12}?起")
 _INSURED_AMOUNT_RE = re.compile(
-    r"(?:基本保险金额|保险金额)[:：]?\s*" + _MAYBE_IS + r"\s*" + _CUR + r"?\s*" + _AMOUNT
+    r"(?:基本保险金额|保险金额)[:：]?[ \t]*" + _MAYBE_IS + r"[ \t]*" + _CUR + r"?[ \t]*"
+    + _AMOUNT + r"[ \t]*(万)?"
 )
 #: 意外险没有「保险金额」字样时，退回「意外身故 … 金额」
 _ACCIDENT_DEATH_RE = re.compile(r"意外身故[^\n]{0,40}?(\d[\d,]{3,}(?:\.\d{1,2})?)(?!万)")
-_BAO_E_RE = re.compile(r"保额[:：]?\s*" + _MAYBE_IS + r"\s*" + _CUR + r"?\s*" + _AMOUNT + r"\s*(万)?")
+_BAO_E_RE = re.compile(
+    r"保额[:：]?[ \t]*" + _MAYBE_IS + r"[ \t]*" + _CUR + r"?[ \t]*" + _AMOUNT + r"[ \t]*(万)?"
+)
 #: 医疗险：从「最高保险金额」表里取最大值（报销限额取 max，与托管报告口径一致）
 _MEDICAL_HEADER = "最高保险金额"
 #: 「保额」前面若出现这些词，多半是某项子责任的限额，不是主险保额
-_BAO_E_BAD_BEFORE = ("医疗", "烧烫伤", "误食", "美容", "津贴", "骨折", "住院", "自费", "救护车", "接种")
+_BAO_E_BAD_BEFORE = (
+    "医疗", "烧烫伤", "误食", "美容", "津贴", "骨折", "住院", "自费", "救护车", "接种",
+    "风险", "减额", "付清", "现金价值",
+)
 _PREMIUM_TOTAL_RE = re.compile(
     r"(?:保险费合计|保费合计)[\s\S]{0,20}?" + _AMOUNT
 )
@@ -145,8 +154,8 @@ _INSURED_NAME_RE = re.compile(r"(?:被保险人姓名|被保险人|被保人)[:�
 _HOLDER_NAME_RE = re.compile(r"(?:投保人姓名|投保人名称)[:：]?\s*" + _NAME + _NAME_STOP)
 _INSURED_NAME_LABEL_RE = re.compile(r"(?:被保险人姓名|被保人姓名|被保险人名称)[:：]?\s*" + _NAME + _NAME_STOP)
 #: 无冒号式：「投保人 赵子璇 性别 女」——后面必须紧跟身份类关键词才认
-_HOLDER_LOOSE_RE = re.compile(r"(?:投保人)\s*" + _NAME + r"(?=性别|出生|证件|身份证|中国|户口|$|\s)")
-_INSURED_LOOSE_RE = re.compile(r"(?:被保险人|被保人)\s*" + _NAME + r"(?=性别|出生|证件|身份证|中国|户口|$|\s)")
+_HOLDER_LOOSE_RE = re.compile(r"(?:投保人)\s*" + _NAME + r"(?=性别|出生|证件|身份证|中国|户口|$)")
+_INSURED_LOOSE_RE = re.compile(r"(?:被保险人|被保人)\s*" + _NAME + r"(?=性别|出生|证件|身份证|中国|户口|$)")
 #: 「姓名/名称：张三」「中文姓名：李四」——角色要看前面的上下文
 _PLAIN_NAME_RE = re.compile(r"(?:中文姓名|姓名/名称|姓名)[:：]?\s*" + _NAME + _NAME_STOP)
 #: 表头换行：「投保人姓名 证件类型 证件号码 手机号码\n张三 身份证 …」（姓名在下一行）
@@ -167,6 +176,8 @@ _NAME_BAD_WORDS = (
     "有权", "可以", "变更", "处理", "承担", "缴纳", "交纳", "交付", "签字", "日期", "生效",
     "清单", "详见", "列表", "附件", "名单", "全体", "所有", "为准", "如为", "以下",
     "义务", "权利", "健康", "告知", "情况", "记录", "条款", "产品", "投保单", "保险金",
+    "应为", "是指", "即告", "该项", "本条", "本款", "如果", "假如", "应当", "应该",
+    "有权", "可以", "承担", "约定",
 )
 
 _SINGLE_RE = re.compile(r"一次性交清|一次性交纳|一次性缴费|一次交清|一次交费|趸交(?!额外|保险费|保费|费)")
@@ -261,10 +272,11 @@ def _strip_companies(text: str) -> str:
 def _product(text: str) -> Optional[str]:
     """产品名：优先取正文前部的标题行，其次「险种名称：」之类的标签。"""
     for line in text.split("\n")[:150]:
-        s = line.strip(" \t:：,，。;；-—–")
+        # 去掉私用区符号（Wingdings 项目符号  之类），保留句末标点供下面的句读判断
+        s = re.sub(r"[\ue000-\uf8ff]", "", line).strip().lstrip("-—–·•* ").strip()
         for suffix in ("电子保险合同", "保险合同", "电子保单", "保险单", "保单"):
             if s.endswith(suffix) and len(s) - len(suffix) >= 4:
-                s = s[: -len(suffix)].strip(" \t:：,，。;；-—–")
+                s = s[: -len(suffix)].strip()
                 break
         if not (6 <= len(s) <= 40):
             continue
@@ -282,7 +294,7 @@ def _product(text: str) -> Optional[str]:
             continue
         if s.count("(") != s.count(")"):
             continue
-        if re.match(r"^[\d(（]", s) or re.search(r"\d+日", s):
+        if re.match(r"^[\d(（的]", s) or re.search(r"\d+日", s):
             continue
         return s[:40]
 
@@ -427,8 +439,8 @@ def _insured_amount(text: str, insurance_type: Optional[str]) -> Optional[float]
             return value
     m = _INSURED_AMOUNT_RE.search(text)
     if m:
-        value = _amount(m.group(1))
-        if value is not None:
+        value = _with_wan(_amount(m.group(1)), m.group(2))
+        if value is not None and value >= 1000:
             return value
     if insurance_type == "意外险":
         m = _ACCIDENT_DEATH_RE.search(text)
@@ -441,7 +453,7 @@ def _insured_amount(text: str, insurance_type: Optional[str]) -> Optional[float]
         if any(word in before for word in _BAO_E_BAD_BEFORE):
             continue
         value = _with_wan(_amount(m.group(1)), m.group(2))
-        if value is not None:
+        if value is not None and value >= 1000:
             return value
     return None
 

@@ -8,14 +8,14 @@
 ## 一、总览：三步走
 
 > ✅ **镜像已经打包好了，你不需要安装 Docker，也不需要自己构建。**
-> 成品就在项目里的 **`dist/family-insurance-manager-1.11.1-amd64.tar`**（506.7 MB），
+> 成品就在项目里的 **`dist/family-insurance-manager-1.11.2-amd64.tar`**（506.7 MB），
 > 直接做下面两步即可。
 
 ```
 ┌──────────────────────────────────┐
 │ 第 1 步：拿到 tar 文件             │
 │ dist/family-insurance-manager-   │
-│ 1.11.1-amd64.tar ← 已经是成品     │
+│ 1.11.2-amd64.tar ← 已经是成品     │
 └───────────────┬──────────────────┘
                 │  第 2 步：把 tar 上传到极空间
                 ▼
@@ -67,12 +67,12 @@
 
 | 项目 | 值 |
 |---|---|
-| 路径 | **项目根目录下 `dist/family-insurance-manager-1.11.1-amd64.tar`** |
+| 路径 | **项目根目录下 `dist/family-insurance-manager-1.11.2-amd64.tar`** |
 | 大小 | **506.7 MB**（531,312,640 字节） |
 | 平台 | **linux/amd64**（匹配 NAS 的 x86 CPU） |
-| SHA256 | `32f98213dd9420032db098bf1744450734265f9b472eaad76b10b1bfb1bde62a` |
-| 镜像名:标签 | `family-insurance-manager:1.11.1` |
-| 镜像 ID | `sha256:5e96cad902e788bb385ebe74be9f91cbf4a6f649e8bdec1401fca05fe9d65bda` |
+| SHA256 | `97e9e66c713f40778cd74d688cf558718f38d5866f814fc34c59c9d407f062b9` |
+| 镜像名:标签 | `family-insurance-manager:1.11.2` |
+| 镜像 ID | `sha256:784e90eaf98b182b926ee024eb2057b33a2f602737b1b69f78ba4ef98f6c9897` |
 
 **你不需要做任何事**，这个文件就是最终成品，直接进第 2 步。
 
@@ -109,19 +109,20 @@
 >
 > 现在的结构已与真实 `docker save` 逐项对齐，校验项从 97 项增加到 **106 项，全部通过**。
 >
-> **📌 当前版本 v1.11.1（2026-12-24）**：v1.11 的修复版——**解析器按真实保单重写**（全页读取、公司名/险种/
+> **📌 当前版本 v1.11.2（2026-12-24）**：v1.11 的修复版——**解析器按真实保单重写**（全页读取、公司名/险种/
 > 姓名/保额/保费多处修正）＋ **镜像从 618 MB 瘦到 507 MB**（opencv 换 headless 版，去掉 Qt/xcb）。
 > 数据结构与 v1.11.0 完全相同，**从 v1.11.0 升只需换镜像 tag 重建**；从 v1.10.0 升要改 compose 三处
 > （见 5.2 节完整示例）。仍是同一套镜像结构，**106 项校验全部通过**。
-> 当前该用的文件是 **`family-insurance-manager-1.11.1-amd64.tar`**（SHA256 `32f98213…`，531,312,640 字节，镜像 `family-insurance-manager:1.11.1`）。
-> 如果你手上还是 v1.11.0（`66aeed08…`）、v1.10.0（`70af59de…`）或更早的，请换成 v1.11.1。
+> 当前该用的文件是 **`family-insurance-manager-1.11.2-amd64.tar`**（SHA256 `97e9e66c…`，531,312,640 字节，镜像 `family-insurance-manager:1.11.2`）。
+> 如果你手上还是 v1.11.1（`32f98213…`）、v1.11.0（`66aeed08…`）、v1.10.0（`70af59de…`）或更早的，请换成 v1.11.2。
+> v1.11.2 只改了识别规则（解析器）与 PDF 打开重试，数据结构、compose 与 v1.11.1 完全一致。
 > 注意：v1.11 的镜像比 v1.10 **大约 344 MB**（163 MB → 507 MB）——多了 OCR 依赖与 PDF 渲染库，属正常。
 > 升级到新版并确认容器正常后，**记得把旧镜像删掉**（Docker → 镜像 → 选中旧 tag → 删除），否则旧镜像会一直占磁盘。
 >
 > **📌 v1.11.0（2026-12-24）**：新增**保单收件箱**（顶栏「保单收件箱」：往 NAS 的
 > `/SATA存储1/我的文件/我的保单` 丢 PDF → 自动识别预填 → 核对后一键建档并挂附件）与**容器内自动出报告**
 > （写到 `data/reports/`）；新增表 `inbox_items`；compose 要改三处（image / volumes / environment）。
-> 已被 v1.11.1 取代（后者修了解析器并缩小了镜像）。
+> 已被 v1.11.2 取代（后者修了解析器并缩小了镜像）。
 >
 > **📌 v1.10.0（2026-11-20）**：新增**保单托管报告**（顶栏「保单托管报告」，可导出 Word / 打印 PDF）
 > 与**保障责任录入**（保单列表每行「责任」按钮）。仍是同一套已验证的镜像结构，**106 项校验全部通过**。
@@ -141,12 +142,12 @@
 
 **Windows（PowerShell）**
 ```powershell
-Get-FileHash dist\family-insurance-manager-1.11.1-amd64.tar -Algorithm SHA256
+Get-FileHash dist\family-insurance-manager-1.11.2-amd64.tar -Algorithm SHA256
 ```
 
 **macOS / Linux**
 ```bash
-shasum -a 256 dist/family-insurance-manager-1.11.1-amd64.tar
+shasum -a 256 dist/family-insurance-manager-1.11.2-amd64.tar
 ```
 
 输出应当与 3.1 表格里的 SHA256 **完全一致**。不一致就重新拷贝一次。
@@ -235,7 +236,7 @@ PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
 
 ```
 /zfs-pool/zspace-user/data/Docker/insurance/
-├── family-insurance-manager-1.11.1-amd64.tar  ← 上传到这里
+├── family-insurance-manager-1.11.2-amd64.tar  ← 上传到这里
 └── data/                                      ← 数据文件夹（首次会自动生成）
 ```
 
@@ -254,21 +255,21 @@ PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
 Docker → 镜像 → 本地镜像 → 导入镜像 → 从极空间导入 → 选中第 2 步上传的 tar 包 → 确定
 ```
 
-导入成功后，镜像列表里会出现 **`family-insurance-manager:1.11.1`**。
+导入成功后，镜像列表里会出现 **`family-insurance-manager:1.11.2`**。
 
 > **⚠️ 报「任务添加失败」怎么办？**
 >
 > 先说结论：**这个报错的真实成因在 2026-09-17 已定位并修复到 Docker 源码级别**（见 3.1 节的修复说明）——
 > 初版 tar 的 `history` 非空条目数（11）**多于**层数（6），`docker load` 会直接报
 > `too many non-empty layers in History section`。
-> **请确认你用的是 v1.11.1 的 tar（SHA256 以 `32f98213…` 开头）再试。**
+> **请确认你用的是 v1.11.2 的 tar（SHA256 以 `97e9e66c…` 开头）再试。**
 >
 > 如果换了新文件**仍然**失败，按下面顺序排查（每一步都会排除一类原因）：
 >
 > | 排查动作 | 说明 |
 > |---|---|
 > | ① 确认文件完整 | 在极空间上核对文件大小必须是 **531,312,640 字节**（506.7 MB）。SMB 拷贝中断是「任务添加失败」最常见的原因，文件小一点就是没传完。 |
-> | ② 确认文件名没被改 | 必须是 `family-insurance-manager-1.11.1-amd64.tar`。有些网盘/下载器会加 `(1)`、`.txt` 等后缀，导入器按后缀判断就会拒绝。 |
+> | ② 确认文件名没被改 | 必须是 `family-insurance-manager-1.11.2-amd64.tar`。有些网盘/下载器会加 `(1)`、`.txt` 等后缀，导入器按后缀判断就会拒绝。 |
 > | ③ 确认存放位置 | 换到**根目录或纯英文路径**（例如 `Docker/insurance/`）再试。路径里含中文或特殊字符时，个别固件会读取失败。 |
 > | ④ 确认 Docker 功能已开 | 【设置】→【通用】→【开发者选项】里打开 Docker 并**重启 NAS**。Docker 引擎没起来时，任何导入都会「任务添加失败」。 |
 > | ⑤ 换一种导入入口 | 如果「从极空间导入」不行，试试把 tar 放在 NAS 后走「**从本地上传**」（如果有这个选项）。 |
@@ -298,7 +299,7 @@ Compose 全文（就是项目里 `docker-compose.yml` 的核心，**v1.11 要改
 ```yaml
 services:
   insurance-tool:
-    image: family-insurance-manager:1.11.1
+    image: family-insurance-manager:1.11.2
     container_name: family-insurance-manager
     ports:
       - "8000:8000"
@@ -416,7 +417,7 @@ docker inspect --format '{{.State.Health.Status}}' family-insurance-manager  # �
    > 5 个脚本重新组装一份（依次跑 step1→step5），产物同样是 `dist/*.tar`。
 
 2. 把新的 tar 重新上传到 NAS（自建的是 `dist/family-insurance-manager-1.3.0.tar`，
-   无 Docker 组装的是 `dist/family-insurance-manager-1.11.1-amd64.tar`）。
+   无 Docker 组装的是 `dist/family-insurance-manager-1.11.2-amd64.tar`）。
 3. 极空间 **Docker → 镜像 → 导入**，覆盖导入（若提示已存在，先删除旧镜像再导入）。
 4. 极空间 **Docker → Compose → 找到项目 → 重新部署 / 重启**。
 5. 数据仍在 `data/`（数据库 `insurance.db` + PDF 附件 `attachments/`），无需任何迁移。

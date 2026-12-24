@@ -263,3 +263,83 @@ def test_start_time_style_effective_date():
 def test_company_after_lead_word():
     out = parse_policy("本保险产品由众安在线财产保险股份有限公司承保。")
     assert out["company"] == "众安在线财产保险股份有限公司"
+
+
+def test_product_name_may_contain_baoe_word():
+    """「家庭共享保额意外险」——产品名里的「保额」不能被当成坏词滤掉。"""
+    text = """众安在线财产保险股份有限公司
+家庭共享保额意外险白银计划
+保险单号：PGZZ999260468045085632
+保险责任 保险金额
+意外身故及伤残（扩展法定传染病身故10万/人） 200000/人
+"""
+    out = parse_policy(text)
+    assert out["productName"] == "家庭共享保额意外险白银计划"
+    assert out["insuranceType"] == "意外险"
+
+
+def test_amount_skips_clause_numbers_and_toc():
+    """条款目录里的「基本保险金额 8.5 司法鉴定」不能当成保额（< 1000 一律不认）。"""
+    text = """1.6 基本保险金额、当年度保险金额与 8.4 保险金给付
+申请减少基本保险金额 8.5 司法鉴定
+"""
+    out = parse_policy(text)
+    assert "insuredAmount" not in out
+
+
+def test_company_with_junzhi_prefix():
+    out = parse_policy("本保险条款中所称本公司均指中意人寿保险有限公司。")
+    assert out["company"] == "中意人寿保险有限公司"
+
+
+def test_product_ignores_bullet_sentence_and_cuts_unit():
+    """项目符号开头的句子不能当产品名；「币值单位」之后的要截掉。"""
+    text = "\uf06e 分红保险的红利分配是不确定的。\n险种:中英人寿福满佳2.0终身寿险(分红型) 币值单位:人民币元\n"
+    out = parse_policy(text)
+    assert out["productName"] == "中英人寿福满佳2.0终身寿险(分红型)"
+
+
+def test_insured_name_not_from_sentence_with_if():
+    text = "被保险人如果已\n从其它任何途径获得补偿，本附加险合同不再赔付。\n"
+    out = parse_policy(text)
+    assert "insuredName" not in out
+
+
+def test_product_name_may_contain_baoe_word():
+    """「家庭共享保额意外险」——产品名里的「保额」不能被当成坏词滤掉。"""
+    text = """众安在线财产保险股份有限公司
+家庭共享保额意外险白银计划
+保险单号：PGZZ999260468045085632
+保险责任 保险金额
+意外身故及伤残（扩展法定传染病身故10万/人） 200000/人
+"""
+    out = parse_policy(text)
+    assert out["productName"] == "家庭共享保额意外险白银计划"
+    assert out["insuranceType"] == "意外险"
+
+
+def test_amount_skips_clause_numbers_and_toc():
+    """条款目录里的「基本保险金额 8.5 司法鉴定」不能当成保额（< 1000 一律不认）。"""
+    text = """1.6 基本保险金额、当年度保险金额与 8.4 保险金给付
+申请减少基本保险金额 8.5 司法鉴定
+"""
+    out = parse_policy(text)
+    assert "insuredAmount" not in out
+
+
+def test_company_with_junzhi_prefix():
+    out = parse_policy("本保险条款中所称本公司均指中意人寿保险有限公司。")
+    assert out["company"] == "中意人寿保险有限公司"
+
+
+def test_product_ignores_bullet_sentence_and_cuts_unit():
+    """项目符号开头的句子不能当产品名；「币值单位」之后的要截掉。"""
+    text = "\uf06e 分红保险的红利分配是不确定的。\n险种:中英人寿福满佳2.0终身寿险(分红型) 币值单位:人民币元\n"
+    out = parse_policy(text)
+    assert out["productName"] == "中英人寿福满佳2.0终身寿险(分红型)"
+
+
+def test_insured_name_not_from_sentence_with_if():
+    text = "被保险人如果已\n从其它任何途径获得补偿，本附加险合同不再赔付。\n"
+    out = parse_policy(text)
+    assert "insuredName" not in out

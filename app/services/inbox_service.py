@@ -133,7 +133,7 @@ def extract_text(path: Path) -> tuple[str, str]:
         return "", "none"
 
     try:
-        document = pdfium.PdfDocument(str(path))
+        document = _open_document(path)
     except Exception:  # noqa: BLE001 - 损坏 / 加密的 PDF
         logger.warning("PDF 打不开（加密或损坏），跳过识别：%s", path.name)
         return "", "none"
@@ -337,12 +337,24 @@ def resolve_file(db: Session, item_id: str) -> tuple[InboxItem, Path]:
     return item, path
 
 
-def _open_pdf(path: Path):
-    """打开 PDF，失败抛 404（文件在、但已损坏 / 不是 PDF）。"""
+def _open_document(path: Path):
+    """用 pypdfium2 打开 PDF；失败抛原始异常。
+
+    有些保单 PDF 带权限保护但用户口令为空（打开时弹「已加密」），
+    默认不给口令会被拒，所以失败后用空口令再试一次。
+    """
     import pypdfium2 as pdfium
 
     try:
         return pdfium.PdfDocument(str(path))
+    except Exception:
+        return pdfium.PdfDocument(str(path), password="")
+
+
+def _open_pdf(path: Path):
+    """打开 PDF，失败抛 422（文件在、但已损坏 / 不是 PDF / 打不开）。"""
+    try:
+        return _open_document(path)
     except Exception as exc:  # noqa: BLE001
         raise AppError(422, "INVALID_FILE_TYPE", "这个文件不是可读的 PDF", {"relPath": str(path)}) from exc
 
