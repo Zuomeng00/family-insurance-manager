@@ -52,11 +52,11 @@ COPY static ./static
 # /app/data 同时存放 SQLite 数据库（insurance.db）与电子保单附件（attachments/），
 # 因此 Docker 只需挂载 /app/data 一个卷即可持久化「数据库 + PDF 附件」；
 # attachments/ 子目录由应用启动时自动创建（见 app/main.py 的 _ensure_attachments_dir）。
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data /app/data/reports /app/inbox
 
 # ---- OCI 标准镜像元数据 ----
 LABEL org.opencontainers.image.title="family-insurance-manager" \
-      org.opencontainers.image.version="1.10.0" \
+      org.opencontainers.image.version="1.11.0" \
       org.opencontainers.image.description="家庭保险整理工具：本地优先的家庭保单登记、售后信息归档、电子保单 PDF 归集、年化保费计算与看板统计" \
       org.opencontainers.image.source="https://example.local/family-insurance-manager" \
       org.opencontainers.image.licenses="MIT" \

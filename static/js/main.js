@@ -19,6 +19,7 @@ import { render as renderDashboard } from './views/dashboard.js';
 import { render as renderPolicies } from './views/policies.js';
 import { render as renderMembers } from './views/members.js';
 import { render as renderReport } from './views/report.js';
+import { render as renderInbox } from './views/inbox.js';
 import { render as renderSettings } from './views/settings.js';
 import { hideLoginGate, isLoginGateVisible, showLoginGate } from './views/login.js';
 
@@ -29,6 +30,8 @@ const ROUTES = {
   '#/members': { view: 'view-members', render: renderMembers },
   // 报告是文档形态：没有「新增保单」这个上下文，且每次进入都重新拉数（v1.10）
   '#/report': { view: 'view-report', render: renderReport, hideNewPolicy: true },
+  // 收件箱：把 PDF 丢进 NAS 文件夹，这里核对识别结果后建档（v1.11）
+  '#/inbox': { view: 'view-inbox', render: renderInbox, hideNewPolicy: true },
   '#/settings': { view: 'view-settings', render: renderSettings, hideNewPolicy: true },
 };
 

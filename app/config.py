@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     - ``notification_scheduler``      ← ``NOTIFICATION_SCHEDULER``       （默认 ``true``）
     - ``auth_session_days``           ← ``AUTH_SESSION_DAYS``            （默认 ``30``）
     - ``auth_disabled``               ← ``AUTH_DISABLED``                （默认 ``false``；忘记密码的兜底开关）
+    - ``inbox_dir`` / ``inbox_scheduler`` / ``inbox_scan_seconds``  ← ``INBOX_DIR`` 等（v1.11 收件箱）
+    - ``report_auto`` / ``report_dir`` / ``report_auto_seconds``    ← ``REPORT_AUTO`` 等（v1.11 自动报告）
     """
 
     model_config = SettingsConfigDict(
@@ -59,6 +61,22 @@ class Settings(BaseSettings):
     # ---- v1.8 消息通知 ----
     # 是否启用「每日提醒」后台任务（关掉后仍可手动点「发送测试」，便于排障）
     notification_scheduler: bool = True
+
+    # ---- v1.11 保单收件箱（NAS 文件夹自动扫描）----
+    # 挂载到容器里的保单文件夹（只读即可）；不存在时扫描直接跳过、不报错
+    inbox_dir: str = "./inbox"
+    # 是否启用后台定时扫描（关掉后仍可在收件箱页点「立即扫描」）
+    inbox_scheduler: bool = True
+    # 后台扫描间隔（秒）
+    inbox_scan_seconds: int = 60
+
+    # ---- v1.11 自动出托管报告 ----
+    # 报告内容有变化时自动生成 Word（写到 report_dir），无变化跳过
+    report_auto: bool = True
+    # 自动报告产出目录（默认与数据库同在 /app/data 下，挂载一个卷就能在 NAS 上看到）
+    report_dir: str = "./data/reports"
+    # 自动检查间隔（秒）
+    report_auto_seconds: int = 300
 
     # ---- v1.9 访问密码 ----
     # 登录态有效期（天）：Cookie 与 token 同时生效，每次登录重新计算

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 from pydantic.alias_generators import to_camel
@@ -939,6 +939,56 @@ class ReportOut(CamelModel):
 
 
 # ---------------------------------------------------------------------------
+# v1.11 保单收件箱 / 自动出报告
+# ---------------------------------------------------------------------------
+class InboxItemOut(CamelModel):
+    """收件箱里的一条（一条 = 用户文件夹里的一份 PDF）。"""
+
+    id: str
+    file_name: str
+    rel_path: str = ""
+    #: pending 待确认 / imported 已建档 / ignored 已忽略 / failed 无法解析
+    status: str = "pending"
+    #: text 文字层 / ocr 图片识别 / none 未识别出文字
+    source_kind: str = "none"
+    file_size: int = 0
+    #: 识别出的**候选**字段（camelCase，直接用于表单预填）；没识别到就是空对象
+    extracted: dict[str, Any] = {}
+    #: 识别出的原始文字（供人工核对）
+    raw_text: str = ""
+    policy_id: Optional[str] = None
+    error: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class InboxListOut(CamelModel):
+    items: list[InboxItemOut] = []
+    pending_count: int = 0
+    inbox_dir: str = ""
+    inbox_exists: bool = False
+
+
+class InboxScanOut(CamelModel):
+    inbox_dir: str = ""
+    exists: bool = False
+    scanned: int = 0
+    added: int = 0
+    skipped: int = 0
+    failed: int = 0
+
+
+class ReportAutoOut(CamelModel):
+    """自动生成托管报告的状态（报告页展示用）。"""
+
+    enabled: bool = False
+    report_dir: str = ""
+    file_name: Optional[str] = None
+    generated_at: Optional[str] = None
+    interval_seconds: int = 0
+
+
+# ---------------------------------------------------------------------------
 # v1.9 访问密码
 # ---------------------------------------------------------------------------
 class AuthStatusOut(CamelModel):
@@ -1034,6 +1084,10 @@ __all__ = [
     "ReportGapsOut",
     "ReportActionOut",
     "ReportOut",
+    "InboxItemOut",
+    "InboxListOut",
+    "InboxScanOut",
+    "ReportAutoOut",
     "AuthStatusOut",
     "AuthLoginIn",
     "AuthPasswordIn",

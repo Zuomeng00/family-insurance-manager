@@ -21,6 +21,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -59,6 +60,11 @@ def new_attachment_id() -> str:
 def new_coverage_id() -> str:
     """生成保障责任主键：``cv_`` + 12 位十六进制。"""
     return "cv_" + uuid.uuid4().hex[:12]
+
+
+def new_inbox_id() -> str:
+    """生成收件箱记录主键：``inb_`` + 12 位十六进制。"""
+    return "inb_" + uuid.uuid4().hex[:12]
 
 
 def _now() -> datetime:
@@ -299,6 +305,50 @@ class PolicyCoverage(Base):
         )
 
 
+class InboxItem(Base):
+    """保单收件箱条目（v1.11）。
+
+    「把 PDF 丢进 NAS 文件夹 → 自动识别 → 人工确认 → 建档」的中间态。
+
+    - ``file_hash`` 唯一：同一份 PDF 只入队一次（改名、复制到别处再丢也会被认出来）；
+    - ``status``：``pending`` 待确认 / ``imported`` 已建档 / ``ignored`` 已忽略 / ``failed`` 无法解析；
+    - ``extracted_json``：从 PDF 识别出的**候选**字段（camelCase，直接喂给前端表单预填），
+      只作建议，必须经人确认才会变成保单；
+    - ``raw_text``：识别出的原始文字（OCR / 文字层），给用户在页面上核对；
+    - ``policy_id``：建档成功后指向生成的保单。
+
+    **不移动、不删除收件箱里的原文件**——用户 NAS 上的文件夹保持原样。
+    迁移：新表由 ``create_all`` 自动创建，无需登记 ``_ADDITIVE_COLUMNS``。
+    """
+
+    __tablename__ = "inbox_items"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_inbox_id)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: 相对 inbox_dir 的路径（保留子目录结构，便于显示来源）
+    rel_path: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    file_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    #: 文字来源：text（PDF 文字层）/ ocr（图片识别）/ none（啥也没识别出来）
+    source_kind: Mapped[str] = mapped_column(String(16), nullable=False, default="none")
+    extracted_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    policy_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True, default=None)
+    error: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, default=None)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_now, onupdate=_now
+    )
+
+    __table_args__ = (Index("idx_inbox_status", "status"),)
+
+    def __repr__(self) -> str:  # pragma: no cover - 调试用
+        return f"<InboxItem id={self.id!r} file_name={self.file_name!r} status={self.status!r}>"
+
+
 class StatsExclusion(Base):
     """统计排除配置（v1.7）。
 
@@ -356,10 +406,12 @@ __all__ = [
     "PolicyInsured",
     "PolicyAttachment",
     "PolicyCoverage",
+    "InboxItem",
     "StatsExclusion",
     "AppSetting",
     "new_member_id",
     "new_policy_id",
     "new_attachment_id",
     "new_coverage_id",
+    "new_inbox_id",
 ]

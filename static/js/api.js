@@ -300,6 +300,74 @@ export function saveReportParams(payload) {
 /** Word 报告下载地址（直接给 `<a href>` / `location.href` 用）。 */
 export const REPORT_DOCX_URL = `${BASE}/report/export.docx`;
 
+// ---- 保单收件箱（v1.11）----
+/**
+ * 收件箱列表（待确认的排最前）。
+ * @param {string} [status] pending / imported / ignored / failed
+ * @returns {Promise<{items:Array, pendingCount:number, inboxDir:string, inboxExists:boolean}>}
+ */
+export function getInboxItems(status) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  return request(`/inbox/items${query}`);
+}
+
+/**
+ * 立即扫描收件箱文件夹（同步，OCR 时可能几秒）。
+ * @returns {Promise<{inboxDir:string, exists:boolean, scanned:number, added:number, skipped:number, failed:number}>}
+ */
+export function scanInbox() {
+  return request('/inbox/scan', { method: 'POST' });
+}
+
+/**
+ * 按确认后的字段建档（保单 + 自动挂附件）。
+ * @param {string} itemId
+ * @param {object} payload 与新增保单相同的字段
+ */
+export function importInboxItem(itemId, payload) {
+  return request(`/inbox/items/${encodeURIComponent(itemId)}/import`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+/** 忽略 / 恢复一条收件箱记录。 */
+export function ignoreInboxItem(itemId) {
+  return request(`/inbox/items/${encodeURIComponent(itemId)}/ignore`, { method: 'POST' });
+}
+
+export function restoreInboxItem(itemId) {
+  return request(`/inbox/items/${encodeURIComponent(itemId)}/restore`, { method: 'POST' });
+}
+
+/** 从收件箱列表移除记录（不删原文件）。 */
+export function deleteInboxItem(itemId) {
+  return request(`/inbox/items/${encodeURIComponent(itemId)}`, { method: 'DELETE' });
+}
+
+/** 收件箱里某条记录的原始 PDF 地址（新窗口打开 / 下载用）。 */
+export function inboxFileUrl(itemId) {
+  return `${BASE}/inbox/items/${encodeURIComponent(itemId)}/file`;
+}
+
+/** 收件箱里某条记录第 page 页（0 基）的图片地址。 */
+export function inboxPageUrl(itemId, page = 0) {
+  return `${BASE}/inbox/items/${encodeURIComponent(itemId)}/pages/${encodeURIComponent(page)}`;
+}
+
+/** 收件箱条目的预览元信息（页数）。 */
+export function getInboxItemMeta(itemId) {
+  return request(`/inbox/items/${encodeURIComponent(itemId)}/meta`);
+}
+
+/**
+ * 自动生成托管报告的状态（是否开启、输出目录、最近生成的文件）。
+ * @returns {Promise<{enabled:boolean, reportDir:string, fileName:string|null, generatedAt:string|null, intervalSeconds:number}>}
+ */
+export function getReportAuto() {
+  return request('/report/auto');
+}
+
 // ---- 访问密码（v1.9）----
 /**
  * 读取访问密码状态（公开接口，登录页本身也要先调它）。

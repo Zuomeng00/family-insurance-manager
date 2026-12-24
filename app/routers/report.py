@@ -17,8 +17,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from ..deps import get_db
-from ..schemas import ReportOut, ReportParamsIn, ReportParamsOut
-from ..services import report_service
+from ..schemas import ReportAutoOut, ReportOut, ReportParamsIn, ReportParamsOut
+from ..services import report_auto, report_service
 
 router = APIRouter(prefix="/api/report", tags=["report"])
 
@@ -42,6 +42,12 @@ def save_params(payload: ReportParamsIn, db: Session = Depends(get_db)) -> Repor
     }
     params = report_service.save_params(db, changes)
     return ReportParamsOut(**params.as_dict())
+
+
+@router.get("/auto", response_model=ReportAutoOut)
+def auto_status(db: Session = Depends(get_db)) -> ReportAutoOut:
+    """自动出报告的运行状态：是否开启、输出目录、最近一次生成的文件。"""
+    return ReportAutoOut(**report_auto.get_status(db))
 
 
 @router.get("/export.docx")

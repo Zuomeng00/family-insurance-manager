@@ -91,12 +91,18 @@ function cellHtml(cell) {
  * @param {any} data
  * @returns {string}
  */
-function toolbarHtml(data) {
+function toolbarHtml(data, auto) {
+  const autoLine = auto && auto.enabled
+    ? `<span class="report-auto-line">已开启自动出报告：每次有变化会重新生成 Word 到 <code>${escapeHtml(auto.reportDir || '')}</code>${
+        auto.fileName ? `（最近：${escapeHtml(auto.fileName)} · ${escapeHtml(dateTimeText(auto.generatedAt))}）` : ''
+      }</span>`
+    : '';
   return `<div class="report-toolbar no-print">
     <div class="report-toolbar-note">
       <strong>报告按当前数据实时生成</strong>
       <span>数据更新于 ${escapeHtml(dateTimeText(data.meta.dataUpdatedAt))}；
       保单有新增、到期或退保，点「重新生成」即可刷新</span>
+      ${autoLine}
     </div>
     <div class="report-toolbar-actions">
       <button class="btn" type="button" data-action="refresh">重新生成</button>
@@ -626,9 +632,9 @@ function notesSection(data) {
  * @param {any} data
  * @returns {string}
  */
-function pageHtml(data) {
+function pageHtml(data, auto) {
   return `<div class="report-doc">
-    ${toolbarHtml(data)}
+    ${toolbarHtml(data, auto)}
     ${headHtml(data)}
     ${overviewSection(data)}
     ${gapSection(data)}
@@ -653,8 +659,11 @@ function pageHtml(data) {
 async function load(container) {
   container.innerHTML = '<div class="report-loading">正在按当前数据生成报告…</div>';
   let data;
+  let auto = null;
   try {
-    data = await api.getReport();
+    const results = await Promise.all([api.getReport(), api.getReportAuto().catch(() => null)]);
+    data = results[0];
+    auto = results[1];
   } catch (error) {
     container.innerHTML = `<div class="report-error">
       <p>报告生成失败：${escapeHtml(error.message)}</p>
@@ -662,7 +671,7 @@ async function load(container) {
     </div>`;
     return;
   }
-  container.innerHTML = pageHtml(data);
+  container.innerHTML = pageHtml(data, auto);
 }
 
 /**

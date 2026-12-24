@@ -8,14 +8,14 @@
 ## 一、总览：三步走
 
 > ✅ **镜像已经打包好了，你不需要安装 Docker，也不需要自己构建。**
-> 成品就在项目里的 **`dist/family-insurance-manager-1.10.0-amd64.tar`**（163.1 MB），
+> 成品就在项目里的 **`dist/family-insurance-manager-1.11.0-amd64.tar`**（618.0 MB），
 > 直接做下面两步即可。
 
 ```
 ┌──────────────────────────────────┐
 │ 第 1 步：拿到 tar 文件             │
 │ dist/family-insurance-manager-   │
-│ 1.10.0-amd64.tar ← 已经是成品     │
+│ 1.11.0-amd64.tar ← 已经是成品     │
 └───────────────┬──────────────────┘
                 │  第 2 步：把 tar 上传到极空间
                 ▼
@@ -67,17 +67,18 @@
 
 | 项目 | 值 |
 |---|---|
-| 路径 | **项目根目录下 `dist/family-insurance-manager-1.10.0-amd64.tar`** |
-| 大小 | **150.3 MB**（157,573,120 字节） |
+| 路径 | **项目根目录下 `dist/family-insurance-manager-1.11.0-amd64.tar`** |
+| 大小 | **618.0 MB**（647,987,200 字节） |
 | 平台 | **linux/amd64**（匹配 NAS 的 x86 CPU） |
-| SHA256 | `d4623abf653230c59c20eb1171f645639a9306e5172e385fd115ff4730f1968d` |
-| 镜像名:标签 | `family-insurance-manager:1.10.0` |
-| 镜像 ID | `sha256:ef22aa509e8a957ef958fdbd469fefb37b23794bc13b664182fd70f05c3be1ef` |
+| SHA256 | `66aeed08c2cab58fcff86001f612c24c154b0906c4eacf7f45e6d699f9fb9abe` |
+| 镜像名:标签 | `family-insurance-manager:1.11.0` |
+| 镜像 ID | `sha256:255fd26d79e92e4a1028455a67b4f562fa2f104c421d0e68a58e6b6b5240b684` |
 
 **你不需要做任何事**，这个文件就是最终成品，直接进第 2 步。
 
-> 为什么是 157 MB？因为里面装了一整套 Python 3.13 运行环境和全部依赖。
-> 这是正常的，不是出错。
+> 为什么是 618 MB？因为里面装了一整套 Python 3.13 运行环境、全部依赖，以及 v1.11 的 OCR 引擎
+> （opencv、onnxruntime、numpy、中文识别模型）。层是**未压缩 tar**，所以数字看着大，是正常的。
+> 上传到 NAS 走 SMB 一般几分钟，耐心等它传完（**别中途取消**，文件不完整导入会失败）。
 
 > **📌 2026-09-17 修复说明（如果你之前导入失败过，务必用新文件）**
 >
@@ -108,7 +109,17 @@
 >
 > 现在的结构已与真实 `docker save` 逐项对齐，校验项从 97 项增加到 **106 项，全部通过**。
 >
-> **📌 当前版本 v1.10.0（2026-11-20）**：新增**保单托管报告**（顶栏「保单托管报告」，可导出 Word / 打印 PDF）
+> **📌 当前版本 v1.11.0（2026-12-24）**：新增**保单收件箱**（顶栏「保单收件箱」：往 NAS 的
+> `/SATA存储1/我的文件/我的保单` 丢 PDF → 自动识别预填 → 核对后一键建档并挂附件）与**容器内自动出报告**
+> （写到 `data/reports/`）。仍是同一套已验证的镜像结构，**106 项校验全部通过**。
+> 本次**新增一张表 `inbox_items`**，首次启动自动创建（不动已有数据）；**要改 compose 两处**：
+> `image:` 换 1.11.0、`volumes:` 加保单文件夹、`environment:` 加 `INBOX_DIR` / `REPORT_DIR`（见 5.2 节完整示例）。
+> 当前该用的文件是 **`family-insurance-manager-1.11.0-amd64.tar`**（SHA256 `66aeed08…`，647,987,200 字节，镜像 `family-insurance-manager:1.11.0`）。
+> 如果你手上还是 v1.10.0（`70af59de…`）或更早的，请换成 v1.11.0。
+> 注意：v1.11 的镜像**比 v1.10 大约 455 MB**（163 MB → 618 MB）——多了 OCR 依赖（opencv / onnxruntime / numpy / 模型）
+> 和 PDF 渲染库 `pypdfium2`，属正常。
+>
+> **📌 v1.10.0（2026-11-20）**：新增**保单托管报告**（顶栏「保单托管报告」，可导出 Word / 打印 PDF）
 > 与**保障责任录入**（保单列表每行「责任」按钮）。仍是同一套已验证的镜像结构，**106 项校验全部通过**。
 > 本次**新增一张表 `policy_coverages`**，首次启动自动创建（不需要你操作，也不动已有数据）；
 > `./data/` 原样挂进来即可，但**升级前建议照旧备份整个 `data/` 文件夹**。
@@ -126,12 +137,12 @@
 
 **Windows（PowerShell）**
 ```powershell
-Get-FileHash dist\family-insurance-manager-1.10.0-amd64.tar -Algorithm SHA256
+Get-FileHash dist\family-insurance-manager-1.11.0-amd64.tar -Algorithm SHA256
 ```
 
 **macOS / Linux**
 ```bash
-shasum -a 256 dist/family-insurance-manager-1.10.0-amd64.tar
+shasum -a 256 dist/family-insurance-manager-1.11.0-amd64.tar
 ```
 
 输出应当与 3.1 表格里的 SHA256 **完全一致**。不一致就重新拷贝一次。
@@ -207,7 +218,7 @@ PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
 ### 3.6 自建产物路径
 
 若你走了 3.3 自行构建，产物在 **`dist/family-insurance-manager-1.3.0.tar`**（注意没有 `-amd64` 后缀），
-大小通常 **约 120–200 MB**。后续步骤把它当作 3.1 的 tar 用即可。
+大小通常 **约 620 MB**（含 OCR 依赖）。后续步骤把它当作 3.1 的 tar 用即可。
 
 ---
 
@@ -220,7 +231,7 @@ PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
 
 ```
 /zfs-pool/zspace-user/data/Docker/insurance/
-├── family-insurance-manager-1.10.0-amd64.tar  ← 上传到这里
+├── family-insurance-manager-1.11.0-amd64.tar  ← 上传到这里
 └── data/                                      ← 数据文件夹（首次会自动生成）
 ```
 
@@ -239,21 +250,21 @@ PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple \
 Docker → 镜像 → 本地镜像 → 导入镜像 → 从极空间导入 → 选中第 2 步上传的 tar 包 → 确定
 ```
 
-导入成功后，镜像列表里会出现 **`family-insurance-manager:1.10.0`**。
+导入成功后，镜像列表里会出现 **`family-insurance-manager:1.11.0`**。
 
 > **⚠️ 报「任务添加失败」怎么办？**
 >
 > 先说结论：**这个报错的真实成因在 2026-09-17 已定位并修复到 Docker 源码级别**（见 3.1 节的修复说明）——
 > 初版 tar 的 `history` 非空条目数（11）**多于**层数（6），`docker load` 会直接报
 > `too many non-empty layers in History section`。
-> **请确认你用的是 v1.10.0 的 tar（SHA256 以 `70af59de…` 开头）再试。**
+> **请确认你用的是 v1.11.0 的 tar（SHA256 以 `66aeed08…` 开头）再试。**
 >
 > 如果换了新文件**仍然**失败，按下面顺序排查（每一步都会排除一类原因）：
 >
 > | 排查动作 | 说明 |
 > |---|---|
-> | ① 确认文件完整 | 在极空间上核对文件大小必须是 **157,573,120 字节**（163.1 MB）。SMB 拷贝中断是「任务添加失败」最常见的原因，文件小一点就是没传完。 |
-> | ② 确认文件名没被改 | 必须是 `family-insurance-manager-1.10.0-amd64.tar`。有些网盘/下载器会加 `(1)`、`.txt` 等后缀，导入器按后缀判断就会拒绝。 |
+> | ① 确认文件完整 | 在极空间上核对文件大小必须是 **647,987,200 字节**（618.0 MB）。SMB 拷贝中断是「任务添加失败」最常见的原因，文件小一点就是没传完。 |
+> | ② 确认文件名没被改 | 必须是 `family-insurance-manager-1.11.0-amd64.tar`。有些网盘/下载器会加 `(1)`、`.txt` 等后缀，导入器按后缀判断就会拒绝。 |
 > | ③ 确认存放位置 | 换到**根目录或纯英文路径**（例如 `Docker/insurance/`）再试。路径里含中文或特殊字符时，个别固件会读取失败。 |
 > | ④ 确认 Docker 功能已开 | 【设置】→【通用】→【开发者选项】里打开 Docker 并**重启 NAS**。Docker 引擎没起来时，任何导入都会「任务添加失败」。 |
 > | ⑤ 换一种导入入口 | 如果「从极空间导入」不行，试试把 tar 放在 NAS 后走「**从本地上传**」（如果有这个选项）。 |
@@ -278,12 +289,12 @@ Docker → Compose → 新增项目
 | 存储位置 | 若固件要求先选文件夹，选你在「文件」App 里建好的那个 `insurance` 文件夹 |
 | Compose 内容 | 把项目根目录 `docker-compose.yml` 的**全部内容**粘贴进来，或点「**导入**」直接选这个 `.yml` 文件 |
 
-Compose 全文（就是项目里 `docker-compose.yml` 的核心，**只有一处需要你改**）：
+Compose 全文（就是项目里 `docker-compose.yml` 的核心，**v1.11 要改两处路径**）：
 
 ```yaml
 services:
   insurance-tool:
-    image: family-insurance-manager:1.10.0
+    image: family-insurance-manager:1.11.0
     container_name: family-insurance-manager
     ports:
       - "8000:8000"
@@ -291,9 +302,14 @@ services:
       TZ: Asia/Shanghai
       DB_PATH: /app/data/insurance.db
       PORT: "8000"
+      # v1.11：收件箱目录（与下面 volumes 最后一行右边一致）与自动报告输出目录
+      INBOX_DIR: /app/inbox
+      REPORT_DIR: /app/data/reports
     volumes:
       # ⚠️ 把冒号【左边】换成你 NAS 上的真实路径（点「查询路径」按钮获取）
       - /REPLACE_ME/data:/app/data
+      # v1.11：放保单 PDF 的文件夹，只读挂进容器（不要这个功能就删掉这一行）
+      - /SATA存储1/我的文件/我的保单:/app/inbox:ro
     restart: unless-stopped
 ```
 
@@ -364,6 +380,7 @@ docker inspect --format '{{.State.Health.Status}}' family-insurance-manager  # �
 |---|---|---|
 | 保单数据库 | `data/insurance.db` | 一个 SQLite 文件，含成员 / 保单 / 售后信息 |
 | 电子保单 PDF | `data/attachments/` | v1.2 新增，上传的 PDF 都存这里 |
+| 自动生成的报告 | `data/reports/` | v1.11 新增，自动出的托管报告 Word（可删，会自动重出） |
 
 > 因为两者都在 `data/` 下，**备份整个 `data/` 文件夹即可**（只需一个 Docker 卷，无需额外挂载）。
 
@@ -395,7 +412,7 @@ docker inspect --format '{{.State.Health.Status}}' family-insurance-manager  # �
    > 5 个脚本重新组装一份（依次跑 step1→step5），产物同样是 `dist/*.tar`。
 
 2. 把新的 tar 重新上传到 NAS（自建的是 `dist/family-insurance-manager-1.3.0.tar`，
-   无 Docker 组装的是 `dist/family-insurance-manager-1.10.0-amd64.tar`）。
+   无 Docker 组装的是 `dist/family-insurance-manager-1.11.0-amd64.tar`）。
 3. 极空间 **Docker → 镜像 → 导入**，覆盖导入（若提示已存在，先删除旧镜像再导入）。
 4. 极空间 **Docker → Compose → 找到项目 → 重新部署 / 重启**。
 5. 数据仍在 `data/`（数据库 `insurance.db` + PDF 附件 `attachments/`），无需任何迁移。
@@ -408,7 +425,7 @@ docker inspect --format '{{.State.Health.Status}}' family-insurance-manager  # �
 
 | 现象 | 可能原因 | 解决办法 |
 |---|---|---|
-| **导入镜像报「任务添加失败」** | ① tar 结构与 `docker save` 规范不符（**2026-09-17 已修复，见 3.1 节**）；② 文件没传完（大小 ≠ 165,191,680 字节）；③ 文件名被网盘/下载器改过；④ 路径含中文；⑤ Docker 引擎没起来 | 按 **5.1 节的六步排查表**逐条走；换了新 tar 仍失败就把报错原文发我 |
+| **导入镜像报「任务添加失败」** | ① tar 结构与 `docker save` 规范不符（**2026-09-17 已修复，见 3.1 节**）；② 文件没传完（大小 ≠ 647,987,200 字节）；③ 文件名被网盘/下载器改过；④ 路径含中文；⑤ Docker 引擎没起来 | 按 **5.1 节的六步排查表**逐条走；换了新 tar 仍失败就把报错原文发我 |
 | 启动报 **`exec format error`** | 镜像架构与 NAS 不匹配（在 ARM Mac 上构建了 ARM 镜像） | 重新构建，**必须带 `--platform linux/amd64`**（本项目的脚本已自动带上） |
 | 导入镜像或拉取**超时** | 国内访问 Docker Hub 受阻 | 构建时换 `BASE_IMAGE`（国内镜像站）与 `PIP_INDEX_URL`（清华/阿里源），见第 3.3 节 |
 | **8000 端口被占用** | 其它服务占用了 8000 | 改 `docker-compose.yml` 里 ports 的**左边**为 `18000`（即 `"18000:8000"`），浏览器改用 18000 |
@@ -420,12 +437,15 @@ docker inspect --format '{{.State.Health.Status}}' family-insurance-manager  # �
 | 极空间**找不到 Docker 入口** | 固件较新，Docker 默认关闭 | 【设置】→【通用】→【开发者选项】→ 开启「启用Docker支持」→ **重启** |
 | 上传的 **PDF 附件重启后不见了** | `data/` 未挂载或挂载路径不对 | 确认 `docker-compose.yml` 的 volumes 把宿主机文件夹挂到了 `/app/data`；附件实际存放在 `data/attachments/` |
 | 上传 PDF 报 **413 / 409** | 超过大小或数量上限 | 单文件默认 ≤20MB、每张保单默认 ≤10 个（可用环境变量 `MAX_ATTACHMENT_SIZE` / `MAX_ATTACHMENTS_PER_POLICY` 调整） |
+| **收件箱里没东西**（v1.11） | ① 文件夹没挂对；② 文件不是 `.pdf`；③ 已处理过（按内容去重） | 看收件箱页顶部有没有「找不到收件箱目录」提示；点「立即扫描」；确认 compose 的 `INBOX_DIR` 与 volumes 右边都是 `/app/inbox`；已忽略的到「已忽略」里恢复 |
+| 容器里 **`/app/inbox` 不存在 / 收件箱提示目录找不到** | compose 少了保单文件夹那一行 | 按 5.2 节加 `- /SATA存储1/我的文件/我的保单:/app/inbox:ro` 后重新创建项目 |
+| **收不到自动报告** | 报告内容没变（设计如此）/ `REPORT_AUTO` 被关 / `data/` 不可写 | 报告页顶部会显示最近一次生成的文件名与时间；确有变化仍不出就看 `docker logs` |
 
 ---
 
 ## 十、安全提示（重要）
 
-- 本工具是**家庭内网工具，没有账号密码**，任何人只要能访问这个端口就能看/改数据。
+- 本工具是**家庭内网工具**；默认没有密码（v1.9 起可在「设置 → 访问密码」**自行开启**，默认关闭）。没开时，任何人只要能访问这个端口就能看/改数据。
 - **不要**把 `http://<NAS的IP>:8000` 直接暴露到公网。
 - 若确实需要从外网访问，请走**极空间自带的反向代理 / 内网穿透**功能，并**额外加上认证**（如反代的 Basic Auth）。
 - 建议只在家庭局域网内使用。

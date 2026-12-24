@@ -43,6 +43,11 @@
 
 ![保障责任录入](docs/screenshots/demo/coverage.png)
 
+**保单收件箱（v1.11）** — 把保单 PDF 丢进 NAS 文件夹，自动识别出公司 / 产品 / 保费 / 保额 / 日期，
+左边对着原图核对，右边改一改点保存，PDF 自动挂成附件
+
+![保单收件箱](docs/screenshots/demo/inbox.png)
+
 ### 能力清单
 
 | 模块 | 能力 |
@@ -55,6 +60,7 @@
 | 电子保单 PDF | 上传 / 在线查看 / 下载 / 删除 PDF 附件，随保单归档；单文件 ≤20MB、每张保单 ≤10 个 |
 | 消息提醒 | **企业微信机器人**每日推送一条汇总消息（纯文本，**微信里也能直接看**）：保障即将到期（可设提前天数）+ 缴费临近 / 已逾期；可自定义发送时间，当天只发一次 |
 | 保障责任 | 每张保单可按条款录入责任明细（类别 / 比例 / 金额 / 次数 / 免赔额 / 备注），**按险种一键套模板**；重疾、身故、意外可加总为给付型保额，医疗限额单列 |
+| 保单收件箱 | 往 NAS 文件夹丢 PDF → 自动扫描 + 识别（文字层 / OCR）→ 网页里带预填表单出现 → 核对后一键建档并挂附件；不改动原文件，同一份只入队一次 |
 | 保单托管报告 | 九章完整报告：保障总览矩阵、缺口分析（结构 + 额度）、诊断小结、成员逐人、保费分布、保单汇总、12 个月交费计划、行动清单、测算口径；**每次打开实时聚合**，可导出 Word / 打印 PDF |
 | 访问密码 | 可选开启：打开网址先输密码；密码 PBKDF2 加盐哈希存储、登录态为 HttpOnly Cookie（30 天）、登错 5 次限速 5 分钟；**默认关闭**，忘了密码可用环境变量兜底 |
 | 计算口径 | 年化保费、总缴费期数、已缴期数、累计已缴、剩余期数、是否缴清、缴费进度、是否在保、下次缴费日 |
@@ -111,6 +117,9 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 | `NOTIFICATION_SCHEDULER` | `true` | 是否启用「每日提醒」后台任务（关掉后仍可手动发测试） |
 | `AUTH_SESSION_DAYS` | `30` | 访问密码登录有效期（天） |
 | `AUTH_DISABLED` | `false` | 设为 `true` 时**强制忽略**访问密码——忘了密码就用它进门 |
+| `INBOX_DIR` | `./inbox` | 保单收件箱扫描的文件夹（v1.11，详见第六章） |
+| `INBOX_SCHEDULER` / `INBOX_SCAN_SECONDS` | `true` / `60` | 后台是否定时扫描 / 扫描间隔（秒） |
+| `REPORT_AUTO` / `REPORT_DIR` / `REPORT_AUTO_SECONDS` | `true` / `./data/reports` / `300` | 自动出报告开关 / 输出目录 / 检查间隔（秒） |
 
 > 例：临时用独立数据库与端口启动：`DB_PATH=./data/demo.db PORT=8123 uvicorn app.main:app`（Windows PowerShell 用 `$env:DB_PATH=...; $env:PORT=...`）。
 
@@ -285,7 +294,100 @@ Windows 双击 `scripts\report_auto.bat` 也行（等价于检查一次）。
 
 ---
 
-## 六、Docker 部署
+## 六、保单收件箱与自动出报告（v1.11）
+
+**一句话**：把保单 PDF 丢进 NAS 文件夹 → 网页「保单收件箱」里出来一份预填好的表单 →
+对着原图核对一下点「保存并建档」，PDF 自动挂成该保单的附件。**原文件不动**。
+
+### 怎么用（三步）
+
+**1. 把 PDF 放进保单文件夹**
+
+- 极空间：`/SATA存储1/我的文件/我的保单`（`docker-compose.yml` 里已经按这个路径挂好了，只读）
+- 本地运行：项目目录下的 `./inbox`（或用环境变量 `INBOX_DIR` 指到别处）
+- 支持 PDF（电子保单、扫描件都行），**子文件夹里的也会扫到**；
+  不支持直接丢图片 / 加密 PDF（会显示 `failed` 并写明原因）
+
+**2. 等一会儿，或点「立即扫描」**
+
+- 容器内默认每 **60 秒**扫一次（`INBOX_SCAN_SECONDS` 可调）；收件箱页右上角「立即扫描」立刻扫
+- 只读取文件：不移动、不重命名、不删除、不改内容
+- **按内容 sha256 去重**：同一份文件放两次、改名、挪到子目录都只入队一次；
+  已建档 / 已忽略的不会再出现（就算把它挪个位置）
+- 解析不出来的也会入队（状态 `failed` 或预填为空），**不会悄悄丢掉**，让你决定怎么填
+
+**3. 核对 → 保存建档**
+
+- 左边是 PDF 原页预览（后端渲染成图片，**不依赖浏览器的 PDF 插件**，手机也能看；可翻页、可「打开原 PDF」）
+- 右边是预填表单：保险公司 / 产品名称 / 险种 / 保单号 / 生效日 / 保额 / 每期保费 /
+  缴费方式 / 缴费年限 / 保障期限 / 投保人 / 被保人
+- 投保人 / 被保人跟家庭成员**同名会自动选中**对应成员；没匹配上就手动选
+- 点「保存并建档」→ 建保单 + 这份 PDF 挂为附件 → 自动选下一条
+- 不是保单的（比如缴费凭证、重复件）点「忽略」，之后可在「已忽略」里「恢复」
+
+### 它是怎么识别的
+
+两步走：
+
+1. **先读文字层**：`pypdfium2` 取 PDF 前 3 页文字，去空白后 ≥20 字就认为「有文字层」，
+   直接用正则 + 险种关键词库抽取（电子保单基本都走这条）。
+2. **没有文字层（扫描件 / 图片）→ OCR**：把前 2 页按 2 倍分辨率渲染成图，
+   `RapidOCR` 识别文字后再走同一套解析。
+
+所以要清楚两件事：
+
+- **只填能确定的字段**，没识别到就留空，绝不编一个数字出来；
+- **识别错了很正常**（表格线、手写批注、歪斜、阴影都会影响扫描件），
+  所以才有「核对」这一步——表单是给你改的，不是替你签字。
+
+### 自动出报告（容器内，v1.11 起）
+
+v1.10 的 `scripts/report_auto.py` 是给本地用的；现在**容器里自带一份**：
+
+- 后台每 5 分钟（`REPORT_AUTO_SECONDS`）算一次报告指纹，**内容变了才重出**，没变什么都不做；
+- 输出到数据目录下的 `reports/`：容器内 `/app/data/reports/<家庭名>-保障检视报告-<YYYYMMDD>.docx`。
+  因为 `/app/data` 挂的就是你 NAS 上的数据文件夹，所以**在 NAS 上直接能看到 `reports/`**；
+- 报告页顶部会显示一行「已开启自动出报告 · 最近生成 xxx.docx（时间）」；
+- 和页面的九章报告用同一个 `build_report()`，不会出现「页面变了、文档没变」。
+
+> 本地运行 / 不想开后台，继续用 `scripts/report_auto.py` 即可（见上一节），两者指纹口径一致，互不冲突。
+
+### 新增环境变量（v1.11）
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `INBOX_DIR` | 容器 `/app/inbox`；本地 `./inbox` | 保单文件夹在容器内的路径 |
+| `INBOX_SCHEDULER` | `true` | 后台是否定时扫描（`false` 仍可点「立即扫描」） |
+| `INBOX_SCAN_SECONDS` | `60` | 后台扫描间隔（秒） |
+| `REPORT_AUTO` | `true` | 是否自动出报告 Word |
+| `REPORT_DIR` | 容器 `/app/data/reports`；本地 `./data/reports` | 自动报告输出目录 |
+| `REPORT_AUTO_SECONDS` | `300` | 自动检查间隔（秒） |
+
+### 从 v1.10 升级到 v1.11
+
+1. 下载 `family-insurance-manager-1.11.0-amd64.tar` → 极空间「镜像 → 本地镜像 → 导入」；
+2. 改 `docker-compose.yml`（仓库里的已是 v1.11 版本，三处对照着改）：
+   - `image:` → `family-insurance-manager:1.11.0`
+   - `volumes:` 保留数据目录那一行，再加保单文件夹：`/SATA存储1/我的文件/我的保单:/app/inbox:ro`
+   - `environment:` 加 `INBOX_DIR: /app/inbox` 和 `REPORT_DIR: /app/data/reports`
+3. 重新创建项目（Compose → 停止 → 编辑 → 创建）。**数据库不用迁移**，原有数据原样保留，
+   新表 `inbox_items` 启动时自动建。
+
+> 镜像 tar 从 v1.10 的 163 MB 增到 **618 MB**（+455 MB）：多的是 OCR 那一套
+> （`opencv-python` 约 277 MB、`onnxruntime` 约 73 MB、`numpy` 约 53 MB、中文识别模型 14 MB）
+> 和 PDF 渲染库 `pypdfium2`。这是跑扫描件的硬成本，去不掉。
+> 层的存储格式是**未压缩 tar**（与 v1.2 以来一致），所以看着特别大。
+
+### 已知限制（v1.11）
+
+- 只收 **PDF**，不收图片；手机拍的纸质保单请先转成 PDF 再放进去；
+- 带打开密码的加密 PDF 读不了；
+- 只读前几页（文字层 3 页 / OCR 2 页），条款首页是目录的会抽不到字段，直接手填；
+- 识别是「给建议值」，**不保证填对**，每一条都要人过一眼再保存。
+
+---
+
+## 七、Docker 部署
 
 ### 极空间 NAS 部署
 
@@ -293,22 +395,28 @@ Windows 双击 `scripts\report_auto.bat` 也行（等价于检查一次）。
 
 **镜像已经打包好并发布到本仓库的 Release**（无需安装 Docker）：
 
-- 下载：**[v1.10.0 Release](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.10.0)**
-  → 附件 `family-insurance-manager-1.10.0-amd64.tar`（163.1 MB，linux/amd64）
-- 本地构建产物：`dist/family-insurance-manager-1.10.0-amd64.tar`（171,028,480 字节）
-- sha256: `70af59de85a5967acd2512c2a0216f958f2bb19a85c579b037ec42b2fc18c9ef`
-- 镜像: `family-insurance-manager:1.10.0`
+- 下载：**[v1.11.0 Release](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.11.0)**
+  → 附件 `family-insurance-manager-1.11.0-amd64.tar`（618.0 MB，linux/amd64）
+- 本地构建产物：`dist/family-insurance-manager-1.11.0-amd64.tar`（647,987,200 字节）
+- sha256: `66aeed08c2cab58fcff86001f612c24c154b0906c4eacf7f45e6d699f9fb9abe`
+- 镜像: `family-insurance-manager:1.11.0`（ID `sha256:255fd26d79e9…`）
 
-> 想回滚到 v1.9.0：[v1.9.0 Release](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.9.0)（`d4623abf…`，157,614,080 字节）。
+> 想回滚到 v1.10.0：[v1.10.0 Release](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.10.0)（`70af59de…`，171,028,480 字节，163.1 MB）。
+> 更早的：[v1.9.0](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.9.0)（`d4623abf…`，157,614,080 字节）。
+
+> ⚠️ v1.11 的 tar 有 **618 MB**（v1.10 是 163 MB）：多的是 OCR 那套依赖——
+> `opencv-python` 解压后约 277 MB、`onnxruntime` 约 73 MB、`numpy` 约 53 MB、
+> `rapidocr` 的中文识别模型约 14 MB、`pypdfium2` / Pillow 等约 25 MB。
+> 层的存储格式是**未压缩 tar**（和 v1.2 以来一样），所以体积就是这么大，不是打坏了。
 
 > 仓库本身不存放大文件（GitHub 单文件上限 100 MB），**镜像统一发布到 Releases**。
 > 每个版本的 tar 作为对应 tag 的附件上传，下载后核对 sha256 再导入。
 
-把它上传到极空间 → `Docker → 镜像 → 本地镜像 → 导入镜像 → 从极空间导入` → 再 `Docker → Compose → 新增项目`（粘贴 `docker-compose.yml`，**记得把 volumes 里的 `/REPLACE_ME/data` 换成用「查询路径」拿到的真实路径**）即可。
+把它上传到极空间 → `Docker → 镜像 → 本地镜像 → 导入镜像 → 从极空间导入` → 再 `Docker → Compose → 新增项目`（粘贴 `docker-compose.yml`，**记得把 volumes 里的 `/REPLACE_ME/data` 换成用「查询路径」拿到的真实路径**；v1.11 多了一行保单文件夹 `/SATA存储1/我的文件/我的保单:/app/inbox:ro`，路径不同也要改）即可。
 
 > 该 tar 是在**没有任何容器工具**的电脑上，按 `docker save` 经典格式用纯 Python 脚本组装出来的
 > （见 `tools/offline-image-build/`）。已通过 **106 项**静态校验（含 history 与层数关系、
-> 每层 `VERSION`+`json`+`layer.tar` 三件套）。v1.2 的镜像**已在极空间上实跑成功**，v1.3 沿用同源结构。
+> 每层 `VERSION`+`json`+`layer.tar` 三件套）。v1.2 的镜像**已在极空间上实跑成功**，v1.3~v1.11 沿用同源结构。
 > 报错排查见 `docs/DEPLOY-ZSPACE.md` 5.1 节。
 
 ### 自己构建（需要 Docker）
@@ -350,7 +458,7 @@ docker compose down             # 停止并移除容器（数据仍保留在 ./d
 
 ---
 
-## 七、API 概览
+## 八、API 概览
 
 所有接口位于 `/api` 前缀下，成功直接返回资源对象，错误统一返回
 `{ "code": "...", "message": "...", "detail": ... }`。
@@ -370,7 +478,16 @@ docker compose down             # 停止并移除容器（数据仍保留在 ./d
 | DELETE | `/api/policies/{id}/attachments/{attId}` | 删除单个附件 |
 | GET | `/api/policies/{id}/attachments/{attId}/content` | 附件查看 / 下载（`?disposition=inline\|attachment`，默认 `inline`） |
 | GET/PUT | `/api/policies/{id}/coverages` | 读取责任明细（含该险种模板）/ **全量替换** |
+| GET | `/api/inbox/items` | 收件箱列表（可选 `status=pending\|failed\|ignored\|imported`，v1.11） |
+| POST | `/api/inbox/scan` | 立即扫描保单文件夹（幂等，按内容去重） |
+| GET | `/api/inbox/items/{id}/meta` | 该条 PDF 的页数等元信息 |
+| GET | `/api/inbox/items/{id}/pages/{n}` | 第 n 页渲染成 PNG（0 基，预览用） |
+| GET | `/api/inbox/items/{id}/file` | 原 PDF 文件（「打开原 PDF」） |
+| POST | `/api/inbox/items/{id}/import` | 确认建档：建保单 + 把这份 PDF 挂为附件 |
+| POST | `/api/inbox/items/{id}/ignore` / `/restore` | 忽略 / 恢复（只改状态，不动原文件） |
+| DELETE | `/api/inbox/items/{id}` | 从收件箱列表移除记录（**不删**用户文件夹里的 PDF） |
 | GET | `/api/report` | 生成托管报告（**每次现算**，不缓存） |
+| GET | `/api/report/auto` | 自动出报告状态（是否开启 / 输出目录 / 最近生成的文件，v1.11） |
 | PUT | `/api/report/params` | 保存测算参数（未传的键不改，传 `null` 清空） |
 | GET | `/api/report/export.docx` | 导出 Word（与页面同一份现算结果） |
 | GET | `/api/stats/dashboard` | 看板聚合数据（可选 `today=YYYY-MM-DD`） |
@@ -389,7 +506,7 @@ docker compose down             # 停止并移除容器（数据仍保留在 ./d
 
 ---
 
-## 八、项目结构
+## 九、项目结构
 
 ```
 保险整理工具/
@@ -403,11 +520,11 @@ docker compose down             # 停止并移除容器（数据仍保留在 ./d
 │   ├── insurance.db    # SQLite 数据库
 │   └── attachments/    # 电子保单 PDF
 ├── docs/               # PRD、架构文档与部署指南
-│   └── DEVELOPMENT-HISTORY.md   # 开发全过程记录（v1.0→v1.10，为什么这么改都在这）
+│   └── DEVELOPMENT-HISTORY.md   # 开发全过程记录（v1.0→v1.11，为什么这么改都在这）
 ├── scripts/            # 一键构建镜像并导出 tar；report_auto.py 自动出托管报告
 ├── tools/offline-image-build/  # 无 Docker 组装镜像的脚本（step1~step5）
 ├── dist/               # 镜像 tar 产物
-│   └── family-insurance-manager-1.10.0-amd64.tar  # 已预构建好，可直接导入
+│   └── family-insurance-manager-1.11.0-amd64.tar  # 已预构建好，可直接导入
 ├── requirements.txt    # 运行依赖（== 锁定）
 ├── Dockerfile          # 单阶段镜像
 ├── docker-compose.yml        # 极空间运行用（只有 image:）
@@ -417,7 +534,7 @@ docker compose down             # 停止并移除容器（数据仍保留在 ./d
 
 ---
 
-## 九、开发与测试
+## 十、开发与测试
 
 ```bash
 # 安装开发依赖
@@ -431,7 +548,7 @@ pytest -q
 
 ---
 
-## 十、常见问题
+## 十一、常见问题
 
 - **端口被占用**：设置 `PORT` 环境变量改用其他端口，或修改 `docker-compose.yml` 的端口映射。
 - **想重置数据**：停止服务后删除 `data/insurance.db`（数据库）与 `data/attachments/`（PDF 附件），下次启动会重新建表。
@@ -439,9 +556,18 @@ pytest -q
 - **收不到企业微信提醒**：先点「立即发送测试」——
   - 提示 `Webhook 地址无效或机器人已被移除` → 回群里重新复制地址；
   - 提示发送成功但群里没消息 → 检查机器人是否被移出群 / 群是否被折叠免打扰；
-  - **微信里只看到「暂不支持此消息类型，点击前往企业微信查看」** → 那是 v1.8.0 的老问题（当时发的是 markdown），升级到 **v1.8.1 及以上**（当前 v1.10.0）即好——现在发的是纯文本，微信里直接可读；
+  - **微信里只看到「暂不支持此消息类型，点击前往企业微信查看」** → 那是 v1.8.0 的老问题（当时发的是 markdown），升级到 **v1.8.1 及以上**（当前 v1.11.0）即好——现在发的是纯文本，微信里直接可读；
   - 测试能发、但到点没发 → 确认「启用每日提醒」已开、且**当天确实有**临近到期或待缴的保单（没有就不发空消息）；容器时区不对也会导致「到点」判断偏移，`docker-compose.yml` 已固定 `TZ=Asia/Shanghai`。
 - **改了提醒天数没生效**：保存后由后台任务在**下一个整分钟**重新判断，不会立刻补发当天消息（当天已发过就不再发）。
 - **忘了访问密码**：见 [四、访问密码 → 忘了密码怎么办](#忘了密码怎么办)。最快的是在 `docker-compose.yml` 里加 `AUTH_DISABLED=true` 重启，进去重设后再删掉。
 - **密码对却一直要求重新登录**：多半是用 `https` 之外的域名 / IP 混着访问——Cookie 是按域名存的，换个地址访问等于换个新会话。固定用同一个地址打开即可。
 - **开启访问密码后企业微信提醒还发吗**：发。提醒是服务端自己发出去的，和浏览器是否登录无关。
+- **收件箱里没有出现我丢进去的 PDF**（v1.11）：
+  - 先点收件箱页右上角「**立即扫描**」；
+  - 文件必须是 `.pdf`（大小写都行），放在挂载的那个文件夹里（极空间是 `/SATA存储1/我的文件/我的保单`，含子文件夹）；图片不行；
+  - **同一份文件只入队一次**（按内容 sha256）：之前已建档 / 已忽略的不会再出现，去「已忽略」里恢复；
+  - 页面顶部如果有一条黄色提示「找不到收件箱目录 /app/inbox」→ compose 里 volumes 右边 / `INBOX_DIR` 没对上，或文件夹路径写错；
+  - 目录能读到但列表一直空 → 看服务日志（`docker logs family-insurance-manager`）有没有 `收件箱后台扫描失败`。
+- **收件箱识别出来的字段是错的 / 空白的**：识别只是预填，直接改表单就行；扫描件识别率有限，字段少是正常的。想确认它读到了什么，点表单下方「识别原文」展开看原文。
+- **自动报告没生成**：报告内容没变化时本来就不重出（这是设计）；去报告页顶部看「最近生成」的时间和文件名。确认 `REPORT_AUTO` 没被关掉、容器内 `/app/data/reports` 可写（它就在你挂的 `data/` 文件夹下）。
+- **NAS 上 `data/` 里多了个 `reports/` 文件夹**：那是 v1.11 的自动报告输出，可以留着也可以删（下一份报告还会写回来）。

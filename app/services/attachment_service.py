@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import uuid
 from typing import TYPE_CHECKING, Optional
 
@@ -269,6 +270,63 @@ def save_attachments(db: Session, policy_id: str, files: list["UploadFile"]) -> 
         "uploaded": [_row_to_dict(row) for row in rows],
         "attachment_count": count_by_policy(db, policy_id),
     }
+
+
+def save_path_as_attachment(
+    db: Session, policy_id: str, src_path: str, file_name: str
+) -> PolicyAttachment:
+    """把磁盘上已有的 PDF 复制进附件目录并挂到保单下（v1.11 收件箱建档用）。
+
+    与 ``save_attachments`` 共用同一套边界检查：数量上限 409、超大小 413、
+    非 PDF / 空文件 422。**复制**而不是移动——源文件（用户收件箱里的那份）保持不动。
+    """
+    _load_policy(db, policy_id)
+
+    existing = count_by_policy(db, policy_id)
+    if existing + 1 > settings.max_attachments_per_policy:
+        raise AppError(
+            409,
+            "ATTACHMENT_LIMIT_EXCEEDED",
+            (
+                f"附件数量超过上限（每张保单最多 {settings.max_attachments_per_policy} 个，"
+                f"当前已有 {existing} 个）"
+            ),
+            {"policyId": policy_id, "existing": existing, "limit": settings.max_attachments_per_policy},
+        )
+
+    try:
+        size = os.path.getsize(src_path)
+        with open(src_path, "rb") as handle:
+            magic = handle.read(len(PDF_MAGIC))
+    except OSError as exc:
+        raise AppError(404, "INBOX_FILE_MISSING", "源文件不可读", {"policyId": policy_id}) from exc
+
+    if size == 0 or magic != PDF_MAGIC:
+        raise AppError(422, "INVALID_FILE_TYPE", f"仅支持 PDF 文件：{file_name}", {"fileName": file_name})
+    if size > settings.max_attachment_size:
+        raise AppError(413, "FILE_TOO_LARGE", f"单个文件超过大小上限：{file_name}", {"fileName": file_name})
+
+    stored_name = uuid.uuid4().hex + _STORED_SUFFIX
+    os.makedirs(settings.attachments_dir, exist_ok=True)
+    dest_path = os.path.join(settings.attachments_dir, stored_name)
+    try:
+        shutil.copyfile(src_path, dest_path)
+    except OSError as exc:
+        _safe_unlink(dest_path)
+        raise AppError(500, "INTERNAL_ERROR", "附件复制失败", {"fileName": file_name}) from exc
+
+    row = PolicyAttachment(
+        id=new_attachment_id(),
+        policy_id=policy_id,
+        file_name=_safe_file_name(file_name),
+        stored_name=stored_name,
+        file_size=size,
+        content_type="application/pdf",
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
 
 
 def list_attachments(db: Session, policy_id: str) -> dict:

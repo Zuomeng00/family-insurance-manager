@@ -31,8 +31,18 @@ from .config import settings
 from .database import Base, engine
 from .deps import require_auth
 from .errors import AppError
-from .routers import attachments, auth, members, meta, notifications, policies, report, stats
-from .services import notification_service
+from .routers import (
+    attachments,
+    auth,
+    inbox,
+    members,
+    meta,
+    notifications,
+    policies,
+    report,
+    stats,
+)
+from .services import inbox_service, notification_service, report_auto
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +166,34 @@ async def _notification_loop() -> None:
         await asyncio.sleep(_NOTIFY_POLL_SECONDS)
 
 
+#: 收件箱后台扫描：启动后延迟几秒（避开建表/迁移窗口），之后按配置间隔轮询
+async def _inbox_loop() -> None:
+    """常驻任务：定时扫 NAS 上的保单文件夹，新文件入队并识别（v1.11）。"""
+    await asyncio.sleep(5)
+    while True:
+        try:
+            await asyncio.to_thread(inbox_service.run_scan_safe)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - 任何意外都不允许中断循环
+            logger.warning("收件箱扫描异常（已忽略）", exc_info=True)
+        await asyncio.sleep(max(5, int(settings.inbox_scan_seconds)))
+
+
+#: 自动出报告：启动后延迟几百秒... 用固定 10 秒延迟即可
+async def _report_auto_loop() -> None:
+    """常驻任务：报告内容有变化就把 Word 写到 report_dir（v1.11）。"""
+    await asyncio.sleep(10)
+    while True:
+        try:
+            await asyncio.to_thread(report_auto.run_once_safe)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001
+            logger.warning("自动报告异常（已忽略）", exc_info=True)
+        await asyncio.sleep(max(30, int(settings.report_auto_seconds)))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: ARG001
     """应用生命周期：启动时准备目录、自动建表、执行增量迁移并启动通知任务。"""
@@ -165,19 +203,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:  # noqa: ARG001
     _run_additive_migrations()
     _backfill_policy_insureds()
 
-    task: asyncio.Task[None] | None = None
+    tasks: list[asyncio.Task[None]] = []
     if settings.notification_scheduler:
-        task = asyncio.create_task(_notification_loop(), name="notification-daily-check")
+        tasks.append(
+            asyncio.create_task(_notification_loop(), name="notification-daily-check")
+        )
         logger.info("通知后台任务已启动（每 %s 秒检查一次）", _NOTIFY_POLL_SECONDS)
+    if settings.inbox_scheduler:
+        tasks.append(asyncio.create_task(_inbox_loop(), name="inbox-scan"))
+        logger.info("收件箱扫描任务已启动（每 %s 秒一次）：%s", settings.inbox_scan_seconds, settings.inbox_dir)
+    if settings.report_auto:
+        tasks.append(asyncio.create_task(_report_auto_loop(), name="report-auto"))
+        logger.info("自动报告任务已启动（每 %s 秒一次）：%s", settings.report_auto_seconds, settings.report_dir)
 
     try:
         yield
     finally:
-        if task is not None:
+        for task in tasks:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
-            logger.info("通知后台任务已停止")
+        if tasks:
+            logger.info("后台任务已停止（%d 个）", len(tasks))
 
 
 app = FastAPI(
@@ -245,6 +292,7 @@ app.include_router(policies.router, dependencies=_PROTECTED)
 app.include_router(attachments.router, dependencies=_PROTECTED)
 app.include_router(stats.router, dependencies=_PROTECTED)
 app.include_router(report.router, dependencies=_PROTECTED)
+app.include_router(inbox.router, dependencies=_PROTECTED)
 app.include_router(notifications.router, dependencies=_PROTECTED)
 
 # ---- 静态资源挂载（务必放在所有 /api 路由之后，避免吞掉 API 请求） ----
