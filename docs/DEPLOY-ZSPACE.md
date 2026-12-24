@@ -437,7 +437,7 @@ docker inspect --format '{{.State.Health.Status}}' family-insurance-manager  # �
 | 极空间**找不到 Docker 入口** | 固件较新，Docker 默认关闭 | 【设置】→【通用】→【开发者选项】→ 开启「启用Docker支持」→ **重启** |
 | 上传的 **PDF 附件重启后不见了** | `data/` 未挂载或挂载路径不对 | 确认 `docker-compose.yml` 的 volumes 把宿主机文件夹挂到了 `/app/data`；附件实际存放在 `data/attachments/` |
 | 上传 PDF 报 **413 / 409** | 超过大小或数量上限 | 单文件默认 ≤20MB、每张保单默认 ≤10 个（可用环境变量 `MAX_ATTACHMENT_SIZE` / `MAX_ATTACHMENTS_PER_POLICY` 调整） |
-| **收件箱里没东西**（v1.11） | ① 文件夹没挂对；② 文件不是 `.pdf`；③ 已处理过（按内容去重） | 看收件箱页顶部有没有「找不到收件箱目录」提示；点「立即扫描」；确认 compose 的 `INBOX_DIR` 与 volumes 右边都是 `/app/inbox`；已忽略的到「已忽略」里恢复 |
+| **收件箱里没东西**（v1.11） | ① 文件夹没挂对；② 文件不是 `.pdf`；③ 已处理过（按内容去重） | 看收件箱页顶部有没有「找不到收件箱目录」提示；点「立即扫描」；确认 compose 的 `INBOX_DIR` 与 volumes 右边都是 `/app/inbox`；忽略的切到「全部」里点「恢复为待确认」 |
 | 容器里 **`/app/inbox` 不存在 / 收件箱提示目录找不到** | compose 少了保单文件夹那一行 | 按 5.2 节加 `- /SATA存储1/我的文件/我的保单:/app/inbox:ro` 后重新创建项目 |
 | **收不到自动报告** | 报告内容没变（设计如此）/ `REPORT_AUTO` 被关 / `data/` 不可写 | 报告页顶部会显示最近一次生成的文件名与时间；确有变化仍不出就看 `docker logs` |
 
