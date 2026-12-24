@@ -21,6 +21,7 @@ fi
 echo "[2/3] 安装依赖 ..."
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install --no-deps -r requirements-ocr.txt
 
 echo "[3/3] 启动服务： http://127.0.0.1:${PORT}"
 echo "       （按 Ctrl+C 停止）"

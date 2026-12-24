@@ -34,9 +34,13 @@ from . import attachment_service, policy_parser, policy_service
 logger = logging.getLogger(__name__)
 
 #: 存进数据库的识别原文上限（字符）
-MAX_RAW_TEXT = 8000
-#: 文字层为空时，最多 OCR 几页（保单首页信息最全，通常 1–2 页就够）
-MAX_OCR_PAGES = 2
+MAX_RAW_TEXT = 12000
+#: 文字层最多读多少页（「保险单」页常在第 3–6 页，前面是客户服务指南 / 目录）
+MAX_TEXT_PAGES = 20
+#: 文字层为空时，最多 OCR 几页（扫描件首页可能是封面 / 空白，前几页读不到东西很常见）
+MAX_OCR_PAGES = 4
+#: OCR 累计识别到这么多字符就停（够解析了，不必把整本扫完）
+OCR_MIN_CHARS = 150
 #: 文字层判定：去空白后至少这么多字符才算「有文字」
 MIN_TEXT_CHARS = 20
 
@@ -125,16 +129,19 @@ def extract_text(path: Path) -> tuple[str, str]:
     try:
         import pypdfium2 as pdfium
     except ImportError:  # pragma: no cover - 依赖缺失时降级
+        logger.warning("缺少 pypdfium2，无法识别 PDF：%s", path.name)
         return "", "none"
 
     try:
         document = pdfium.PdfDocument(str(path))
     except Exception:  # noqa: BLE001 - 损坏 / 加密的 PDF
-        logger.info("PDF 打不开，跳过识别：%s", path.name)
+        logger.warning("PDF 打不开（加密或损坏），跳过识别：%s", path.name)
         return "", "none"
 
     try:
-        pages = [document[i] for i in range(min(len(document), 3))]
+        # 保单的「保险单」页常在第 3–6 页（前几页是客户服务指南 / 目录 / 投保须知），
+        # 所以文字层多读几页；文字层读取几乎不花时间，真正的开销在 OCR。
+        pages = [document[i] for i in range(min(len(document), MAX_TEXT_PAGES))]
 
         chunks: list[str] = []
         for page in pages:
@@ -146,7 +153,7 @@ def extract_text(path: Path) -> tuple[str, str]:
         if len(re.sub(r"\s+", "", text)) >= MIN_TEXT_CHARS:
             return text, "text"
 
-        # 文字层为空 → 当图片做 OCR
+        # 文字层为空 → 当图片做 OCR；前几页可能空白，多试几页，够用了就提前停
         ocr_chunks: list[str] = []
         for page in pages[:MAX_OCR_PAGES]:
             try:
@@ -156,12 +163,15 @@ def extract_text(path: Path) -> tuple[str, str]:
             line = _ocr_image(image)
             if line:
                 ocr_chunks.append(line)
+                if len(re.sub(r"\s+", "", "\n".join(ocr_chunks))) >= OCR_MIN_CHARS:
+                    break
         ocr_text = "\n".join(ocr_chunks).strip()
         if re.sub(r"\s+", "", ocr_text):
             return ocr_text, "ocr"
+        logger.warning("PDF 未识别出文字（文字层为空，OCR 前 %d 页也无结果）：%s", MAX_OCR_PAGES, path.name)
         return "", "none"
     except ImportError:
-        logger.info("OCR 依赖缺失，%s 仅按文字层处理", path.name)
+        logger.warning("OCR 依赖缺失，%s 仅按文字层处理", path.name)
         return "", "none"
     except Exception:  # noqa: BLE001 - 识别异常不影响扫描流程
         logger.warning("识别失败：%s", path.name, exc_info=True)

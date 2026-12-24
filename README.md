@@ -99,6 +99,7 @@ source .venv/bin/activate
 
 # 2. 安装依赖
 pip install -r requirements.txt
+pip install --no-deps -r requirements-ocr.txt   # OCR 引擎（v1.11；--no-deps 的原因见该文件注释）
 
 # 3. 启动服务（默认端口 8000，可用 PORT 覆盖）
 uvicorn app.main:app --host 127.0.0.1 --port 8000
@@ -340,6 +341,21 @@ Windows 双击 `scripts\report_auto.bat` 也行（等价于检查一次）。
 - **识别错了很正常**（表格线、手写批注、歪斜、阴影都会影响扫描件），
   所以才有「核对」这一步——表单是给你改的，不是替你签字。
 
+### 识别质量（v1.11.1 修了什么）
+
+v1.11.0 在真实保单上跑出来的字段有不少错，v1.11.1 集中修了：
+
+| 问题（v1.11.0） | 修法（v1.11.1） |
+|---|---|
+| 只读前 3 页 → 「保险单」页在第 4–6 页的保单什么都抽不到 | 文字层读**前 20 页**（几乎不耗时）；扫描件 OCR 最多试 4 页、读到够用就停 |
+| 公司名抓到整句：「衷心地感谢您对众安在线财产保险股份有限公司」 | 截掉「对 / 向 / 由 / 感谢」之前的引导语，只留机构名 |
+| 医疗险被判成财产险（公司名里有「财产保险」） | 判险种前先删掉所有公司名；正文兜底改成**按命中次数打分** |
+| 姓名抓到「信息」「申请」「批单号码」「清单」 | 按投保人 / 被保人角色收集候选，过滤栏目名；支持表头换行、同段「姓名 张三 性别」等版式 |
+| 保费取到「不含税保费 83.25」而不是「合计 86.00」 | 优先「保险费合计 / 保费合计」；容忍「（大写）…（小写）RMB 286.00」这种中间文字 |
+| 意外险保额取到子责任限额（1 万），或把「10 万」当 10 元 | 意外险先认「意外身故 … 金额」，且金额至少 4 位数、支持「万」；医疗险取「最高保险金额」表的最大值 |
+| 只有「生效日期：」才认日期 | 也认「保险期限 … 2026年05月17日 … 起」这种起保写法 |
+| 没识别出字段时页面一片空白，不知道是没识别还是识别为空 | 顶部出现提示条：「没识别出可用字段，请对着原文手动填写」 |
+
 ### 自动出报告（容器内，v1.11 起）
 
 v1.10 的 `scripts/report_auto.py` 是给本地用的；现在**容器里自带一份**：
@@ -365,18 +381,21 @@ v1.10 的 `scripts/report_auto.py` 是给本地用的；现在**容器里自带�
 
 ### 从 v1.10 升级到 v1.11
 
-1. 下载 `family-insurance-manager-1.11.0-amd64.tar` → 极空间「镜像 → 本地镜像 → 导入」；
+1. 下载 `family-insurance-manager-1.11.1-amd64.tar` → 极空间「镜像 → 本地镜像 → 导入」；
 2. 改 `docker-compose.yml`（仓库里的已是 v1.11 版本，三处对照着改）：
-   - `image:` → `family-insurance-manager:1.11.0`
+   - `image:` → `family-insurance-manager:1.11.1`
    - `volumes:` 保留数据目录那一行，再加保单文件夹：`/SATA存储1/我的文件/我的保单:/app/inbox:ro`
    - `environment:` 加 `INBOX_DIR: /app/inbox` 和 `REPORT_DIR: /app/data/reports`
 3. 重新创建项目（Compose → 停止 → 编辑 → 创建）。**数据库不用迁移**，原有数据原样保留，
    新表 `inbox_items` 启动时自动建。
+4. 确认新容器正常后，把旧镜像删掉省磁盘（极空间：Docker → 镜像 → 选中旧 tag → 删除）。
 
-> 镜像 tar 从 v1.10 的 163 MB 增到 **618 MB**（+455 MB）：多的是 OCR 那一套
-> （`opencv-python` 约 277 MB、`onnxruntime` 约 73 MB、`numpy` 约 53 MB、中文识别模型 14 MB）
-> 和 PDF 渲染库 `pypdfium2`。这是跑扫描件的硬成本，去不掉。
-> 层的存储格式是**未压缩 tar**（与 v1.2 以来一致），所以看着特别大。
+> 镜像 tar 是 **507 MB**（v1.10 是 163 MB）：多的是 OCR 那一套——
+> `opencv-python-headless`（cv2 76 MB + 依赖库 90 MB）、`onnxruntime` 73 MB、`numpy` 53 MB、
+> `rapidocr` 中文模型 14 MB、`pypdfium2` 9 MB 等。这是跑扫描件的硬成本。
+> （v1.11.0 曾用带 GUI 的 `opencv-python`，tar 有 618 MB；v1.11.1 换成 headless 版，**小了 111 MB**，
+> 功能不变——headless 只是去掉了 Qt/xcb 那套用不上的图形库。）
+> 层的存储格式是**未压缩 tar**（与 v1.2 以来一致），所以数字看着大。
 
 ### 已知限制（v1.11）
 
@@ -395,17 +414,17 @@ v1.10 的 `scripts/report_auto.py` 是给本地用的；现在**容器里自带�
 
 **镜像已经打包好并发布到本仓库的 Release**（无需安装 Docker）：
 
-- 下载：**[v1.11.0 Release](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.11.0)**
-  → 附件 `family-insurance-manager-1.11.0-amd64.tar`（618.0 MB，linux/amd64）
-- 本地构建产物：`dist/family-insurance-manager-1.11.0-amd64.tar`（647,987,200 字节）
-- sha256: `66aeed08c2cab58fcff86001f612c24c154b0906c4eacf7f45e6d699f9fb9abe`
-- 镜像: `family-insurance-manager:1.11.0`（ID `sha256:255fd26d79e9…`）
+- 下载：**[v1.11.1 Release](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.11.1)**
+  → 附件 `family-insurance-manager-1.11.1-amd64.tar`（506.7 MB，linux/amd64）
+- 本地构建产物：`dist/family-insurance-manager-1.11.1-amd64.tar`（531,312,640 字节）
+- sha256: `32f98213dd9420032db098bf1744450734265f9b472eaad76b10b1bfb1bde62a`
+- 镜像: `family-insurance-manager:1.11.1`（ID `sha256:5e96cad902e7…`）
 
 > 想回滚到 v1.10.0：[v1.10.0 Release](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.10.0)（`70af59de…`，171,028,480 字节，163.1 MB）。
 > 更早的：[v1.9.0](https://github.com/Zuomeng00/family-insurance-manager/releases/tag/v1.9.0)（`d4623abf…`，157,614,080 字节）。
 
-> ⚠️ v1.11 的 tar 有 **618 MB**（v1.10 是 163 MB）：多的是 OCR 那套依赖——
-> `opencv-python` 解压后约 277 MB、`onnxruntime` 约 73 MB、`numpy` 约 53 MB、
+> ⚠️ v1.11 的 tar 约 **507 MB**（v1.10 是 163 MB）：多的是 OCR 那套依赖——
+> `opencv-python-headless` 解压后约 166 MB、`onnxruntime` 约 73 MB、`numpy` 约 53 MB、
 > `rapidocr` 的中文识别模型约 14 MB、`pypdfium2` / Pillow 等约 25 MB。
 > 层的存储格式是**未压缩 tar**（和 v1.2 以来一样），所以体积就是这么大，不是打坏了。
 
@@ -524,8 +543,9 @@ docker compose down             # 停止并移除容器（数据仍保留在 ./d
 ├── scripts/            # 一键构建镜像并导出 tar；report_auto.py 自动出托管报告
 ├── tools/offline-image-build/  # 无 Docker 组装镜像的脚本（step1~step5）
 ├── dist/               # 镜像 tar 产物
-│   └── family-insurance-manager-1.11.0-amd64.tar  # 已预构建好，可直接导入
+│   └── family-insurance-manager-1.11.1-amd64.tar  # 已预构建好，可直接导入
 ├── requirements.txt    # 运行依赖（== 锁定）
+├── requirements-ocr.txt  # OCR 引擎 rapidocr（--no-deps 单独装，避免拖入带 GUI 的 opencv）
 ├── Dockerfile          # 单阶段镜像
 ├── docker-compose.yml        # 极空间运行用（只有 image:）
 ├── docker-compose.build.yml  # 本机构建 / 试跑用（含 build:）
@@ -556,7 +576,7 @@ pytest -q
 - **收不到企业微信提醒**：先点「立即发送测试」——
   - 提示 `Webhook 地址无效或机器人已被移除` → 回群里重新复制地址；
   - 提示发送成功但群里没消息 → 检查机器人是否被移出群 / 群是否被折叠免打扰；
-  - **微信里只看到「暂不支持此消息类型，点击前往企业微信查看」** → 那是 v1.8.0 的老问题（当时发的是 markdown），升级到 **v1.8.1 及以上**（当前 v1.11.0）即好——现在发的是纯文本，微信里直接可读；
+  - **微信里只看到「暂不支持此消息类型，点击前往企业微信查看」** → 那是 v1.8.0 的老问题（当时发的是 markdown），升级到 **v1.8.1 及以上**（当前 v1.11.1）即好——现在发的是纯文本，微信里直接可读；
   - 测试能发、但到点没发 → 确认「启用每日提醒」已开、且**当天确实有**临近到期或待缴的保单（没有就不发空消息）；容器时区不对也会导致「到点」判断偏移，`docker-compose.yml` 已固定 `TZ=Asia/Shanghai`。
 - **改了提醒天数没生效**：保存后由后台任务在**下一个整分钟**重新判断，不会立刻补发当天消息（当天已发过就不再发）。
 - **忘了访问密码**：见 [四、访问密码 → 忘了密码怎么办](#忘了密码怎么办)。最快的是在 `docker-compose.yml` 里加 `AUTH_DISABLED=true` 重启，进去重设后再删掉。

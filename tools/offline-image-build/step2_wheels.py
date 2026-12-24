@@ -56,6 +56,7 @@ def main():
         plat += ["--platform", p]
 
     req = os.path.join(REPO, "requirements.txt")
+    req_ocr = os.path.join(REPO, "requirements-ocr.txt")
 
     print("=" * 70)
     print("[1] 下载 wheel（含 uvicorn[standard] 的 C 扩展 + tzdata）")
@@ -72,6 +73,22 @@ def main():
     out = run(args)
     print(out[-2500:])
 
+    # OCR 引擎单独下载：--no-deps，避免把 opencv-python（带 Qt，277MB）拖进来
+    print("=" * 70)
+    print("[1b] 下载 OCR 引擎 wheel（--no-deps）")
+    args = [PY, "-m", "pip", "download",
+            "--no-deps",
+            "-r", req_ocr,
+            "-d", WHEELS,
+            "--only-binary=:all:",
+            "--python-version", "3.13",
+            "--implementation", "cp",
+            "--abi", "cp313",
+            "--index-url", INDEX,
+            "--disable-pip-version-check"] + plat
+    out = run(args)
+    print(out[-1500:])
+
     print("=" * 70)
     print("[2] 安装到层目录")
     args = [PY, "-m", "pip", "install",
@@ -85,6 +102,22 @@ def main():
             "--no-compile"] + plat + ["-r", req, "tzdata"]
     out = run(args)
     print(out[-2500:])
+
+    # OCR 引擎本体：--no-deps 安装（它的依赖已在上面装好）
+    print("=" * 70)
+    print("[2b] 安装 OCR 引擎（--no-deps）")
+    args = [PY, "-m", "pip", "install",
+            "--target", deps,
+            "--no-deps",
+            "--no-index", "--find-links", WHEELS,
+            "--only-binary=:all:",
+            "--python-version", "3.13",
+            "--implementation", "cp",
+            "--abi", "cp313",
+            "--disable-pip-version-check",
+            "--no-compile"] + plat + ["-r", req_ocr]
+    out = run(args)
+    print(out[-1500:])
 
     print("=" * 70)
     print("[3] 结果概览")

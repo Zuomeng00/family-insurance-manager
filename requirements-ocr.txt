@@ -1,0 +1,6 @@
+# OCR 引擎（v1.11 保单收件箱）
+# 单独一个文件：rapidocr-onnxruntime 声明的依赖是 opencv-python（带 GUI，体积大），
+# 所以用 `pip install --no-deps -r requirements-ocr.txt` 安装；
+# 它运行所需的依赖（opencv-python-headless / onnxruntime / numpy / Pillow / PyYAML /
+# pyclipper / Shapely / six）都已列在 requirements.txt 里。
+rapidocr-onnxruntime==1.2.3

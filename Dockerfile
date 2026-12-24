@@ -41,8 +41,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # ---- 依赖层（先拷贝 requirements 以利用构建缓存）----
-COPY requirements.txt ./
+COPY requirements.txt requirements-ocr.txt ./
 RUN pip install --no-cache-dir --index-url "${PIP_INDEX_URL}" -r requirements.txt
+# OCR 引擎用 --no-deps 装：它声明的 opencv-python 带 GUI（277MB），我们用 requirements.txt 里的
+# opencv-python-headless（165MB）替代，镜像小 ~110MB。
+RUN pip install --no-cache-dir --no-deps --index-url "${PIP_INDEX_URL}" -r requirements-ocr.txt
 
 # ---- 应用代码与前端静态资源 ----
 COPY app ./app
@@ -56,7 +59,7 @@ RUN mkdir -p /app/data /app/data/reports /app/inbox
 
 # ---- OCI 标准镜像元数据 ----
 LABEL org.opencontainers.image.title="family-insurance-manager" \
-      org.opencontainers.image.version="1.11.0" \
+      org.opencontainers.image.version="1.11.1" \
       org.opencontainers.image.description="家庭保险整理工具：本地优先的家庭保单登记、售后信息归档、电子保单 PDF 归集、年化保费计算与看板统计" \
       org.opencontainers.image.source="https://example.local/family-insurance-manager" \
       org.opencontainers.image.licenses="MIT" \

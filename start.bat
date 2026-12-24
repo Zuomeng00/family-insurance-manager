@@ -23,6 +23,7 @@ if not exist ".venv\Scripts\python.exe" (
 echo [2/3] 安装依赖 ...
 .venv\Scripts\python.exe -m pip install --upgrade pip
 .venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install --no-deps -r requirements-ocr.txt
 if errorlevel 1 (
     echo [错误] 依赖安装失败。
     exit /b 1

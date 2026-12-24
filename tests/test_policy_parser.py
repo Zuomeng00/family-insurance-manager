@@ -128,3 +128,138 @@ def test_invalid_date_is_skipped():
     out = parse_policy("生效日期：2023-13-45\n保险金额：100000")
     assert "effectiveDate" not in out
     assert out["insuredAmount"] == 100000.0
+
+
+# ---------------------------------------------------------------------------
+# v1.11.1：真实保单版式暴露的问题（回归用例，文本均为虚构）
+# ---------------------------------------------------------------------------
+
+def test_company_not_swallowing_thanks_sentence():
+    """「衷心地感谢您对 XX 财产保险股份有限公司」不能把整句当公司名。"""
+    text = """尊敬的客户:
+您好!衷心地感谢您对众安在线财产保险股份有限公司的支持和信任!
+本保险产品由众安在线财产保险股份有限公司承保。
+"""
+    out = parse_policy(text)
+    assert out["company"] == "众安在线财产保险股份有限公司"
+
+
+def test_property_insurer_does_not_make_property_policy():
+    """公司名里的「财产保险」不能把医疗险判成财产险。"""
+    text = """本保险产品由众安在线财产保险股份有限公司承保。
+个人医疗保险（互联网2025版）
+最高保险金额（元）
+恶性肿瘤先进疗法医疗保险金 6,000,000
+一般医疗及外购药械费用医疗保险金 3,000,000
+保险期间 自2026年04月17日 00时00分00秒起至2027年04月16日 23时59分59秒止
+"""
+    out = parse_policy(text)
+    assert out["insuranceType"] == "医疗险"
+
+
+def test_medical_amount_takes_max_of_benefit_table():
+    text = """个人医疗保险（互联网2025版）
+最高保险金额（元）
+恶性肿瘤先进疗法医疗保险金 6,000,000
+重大疾病住院护工费用保险金 15,000
+一般医疗及外购药械费用医疗保险金 3,000,000
+"""
+    out = parse_policy(text)
+    assert out["insuranceType"] == "医疗险"
+    assert out["insuredAmount"] == 6000000.0
+
+
+def test_names_from_name_label_sections():
+    """大护甲式：「投保人信息 / 姓名/名称：张三」「被保险人信息 / 中文姓名：李四」。"""
+    text = """中国人民财产保险股份有限公司
+保险单号：PEAA20264403QA00B56540
+投保人信息
+姓名/名称： 张三 证件类型： 身份证 证件号码： 422823199508134456
+被保险人信息
+中文姓名： 李四 证件类型： 身份证 证件号码： 420521199612050067
+受益人信息（若未指定，依法律规定处理）
+中文姓名： 张三 证件类型： 身份证
+"""
+    out = parse_policy(text)
+    assert out["policyholderName"] == "张三"
+    assert out["insuredName"] == "李四"
+
+
+def test_names_from_table_rows():
+    """i小神童式：表头一行、姓名在下一行（被保人还带序号列）。"""
+    text = """中国平安财产保险股份有限公司
+平安小神童少儿意外险(互联网版)
+1、投保人信息
+投保人姓名 证件类型 证件号码 手机号码
+张三 身份证 422823199508134456 152****7216
+2、被保险人信息
+序号 被保险人姓名 证件类型 证件号码 方案名称 购买份数 其他信息 受益人
+1 李四 身份证 420502202501316526 方案一 经典版 1
+"""
+    out = parse_policy(text)
+    assert out["policyholderName"] == "张三"
+    assert out["insuredName"] == "李四"
+
+
+def test_names_do_not_grab_sentence_words():
+    """「投保人申请」「被保险人信息」「详见被保险人清单」「被保险人义务」都不能当人名。"""
+    text = """本公司依据投保人申请，按以下条件承保。
+2、被保险人信息
+被保险人 详见被保险人清单 性别 出生日期
+投保人应在充分了解的基础上履行如实告知义务。
+投保人、被保险人义务
+"""
+    out = parse_policy(text)
+    assert "policyholderName" not in out
+    assert "insuredName" not in out
+
+
+def test_premium_with_lowercase_rmb_and_total_label():
+    """「保险费 (大写)… (小写) RMB 286.00元」与「保险费合计/（元）…（小写）RMB86.00」。"""
+    out = parse_policy("保险费 (大写)人民币 贰佰捌拾陆圆整 (小写) RMB 286.00元")
+    assert out["premiumPerPeriod"] == 286.0
+
+    out2 = parse_policy(
+        "保险期限 保险费合计/（元）\n（小写）RMB86.00（不含税保费：83.25元，税额：2.75元）"
+    )
+    assert out2["premiumPerPeriod"] == 86.0
+
+
+def test_accident_death_amount_skips_small_sub_limit():
+    """「意外身故及伤残（扩展…身故10万/人） 200000/人」要取 200000，不是 10。"""
+    text = """家庭共享保额意外险
+保险责任 保险金额
+意外身故及伤残（扩展法定传染病身故10万/人） 200000/人
+意外医疗费用 20000
+"""
+    out = parse_policy(text)
+    assert out["insuranceType"] == "意外险"
+    assert out["insuredAmount"] == 200000.0
+
+
+def test_product_title_line_beats_label():
+    text = """中国平安财产保险股份有限公司
+平安小神童少儿意外险(互联网版)
+保单号：10565006601165506985
+险种名称：平安产险意外伤害保险（互联网版）
+"""
+    out = parse_policy(text)
+    assert out["productName"] == "平安小神童少儿意外险(互联网版)"
+    assert out["insuranceType"] == "意外险"
+
+
+def test_start_time_style_effective_date():
+    text = """保险期限 保险费合计/（元）
+2026年05月10日00时00分00秒 起 至
+2027年05月09日24时00分00秒 止 (北京时间)
+"""
+    out = parse_policy(text)
+    assert out["effectiveDate"] == "2026-05-10"
+
+    out2 = parse_policy("保险期间 自2026年04月17日 00时00分00秒起至2027年04月16日 23时59分59秒止")
+    assert out2["effectiveDate"] == "2026-04-17"
+
+
+def test_company_after_lead_word():
+    out = parse_policy("本保险产品由众安在线财产保险股份有限公司承保。")
+    assert out["company"] == "众安在线财产保险股份有限公司"

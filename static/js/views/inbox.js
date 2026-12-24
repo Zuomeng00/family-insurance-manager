@@ -94,7 +94,9 @@ function detailHeadHtml(item) {
   const extractedCount = Object.keys(item.extracted || {}).length;
   const body =
     item.status === 'pending'
-      ? ''
+      ? extractedCount === 0
+        ? `<div class="inbox-banner inbox-banner-warn">这份 PDF 没识别出可用字段（可能是扫描件、加密文件或版式特殊）。请对着左边原文手动填写。</div>`
+        : ''
       : item.status === 'imported'
         ? `<div class="inbox-banner inbox-banner-ok">这条 PDF 已经建档，并挂成了该保单的附件。</div>`
         : item.status === 'ignored'
